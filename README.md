@@ -1,21 +1,52 @@
-<p align="center"><img src="docs/icon.png" width="128" alt=""></p>
+<p align="center"><img src="docs/icon.png" width="112" alt=""></p>
 <h1 align="center">Gimbal</h1>
-<p align="center">One launcher, ten small apps. Add the ones you like. What you do not add uses nothing.</p>
-<p align="center"><img src="docs/apps.jpg" width="820" alt="The launcher with all apps"></p>
+<p align="center">One launcher, ten small apps for your Mac or PC. Add the ones you like. What you do not add uses nothing.</p>
 
-## Download
+<p align="center">
+<a href="https://github.com/apple-Intelligencefan/Gimbal/releases/latest/download/Gimbal-Mac.pkg"><img src="docs/download-mac.png" width="380" alt="Download Gimbal for Mac"></a>
+<a href="https://github.com/apple-Intelligencefan/Gimbal/releases/latest/download/Gimbal-Windows.exe"><img src="docs/download-windows.png" width="380" alt="Download Gimbal for Windows"></a>
+</p>
+<p align="center">Free, no account. How to install it: <a href="#install-on-a-mac"><b>Mac</b></a> or <a href="#install-on-windows"><b>Windows</b></a>, about two minutes.</p>
 
-| | |
-|---|---|
-| **Mac** (macOS 13 or later, Intel and Apple chips) | [Newest installer](https://github.com/apple-Intelligencefan/Gimbal/releases/latest) → `Gimbal-…-Mac.pkg` |
-| **Windows** (10 or 11) | [Newest installer](https://github.com/apple-Intelligencefan/Gimbal/releases/latest) → `Gimbal-…-Windows.exe` |
+## This Is What You Get
 
-Gimbal is free, and it is not signed with a paid certificate. So your computer asks once if you trust it:
+**On a Mac:** a glass Dock, a notch and live widgets.
 
-- **Mac:** open the `.pkg`. macOS says it cannot check it: click **Done**. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-- **Windows:** open the `.exe`. If a blue window shows up, click **More info → Run anyway**.
+<p align="center"><img src="docs/result-mac.jpg" width="820" alt="A Mac with the Dock, the notch and the widgets of Gimbal"></p>
 
-Only do that for a file that came from this page. Every release is built by GitHub from the code you see here, and the SHA-256 is next to it.
+**On Windows:** the same, next to your own taskbar.
+
+<p align="center"><img src="docs/result-windows.jpg" width="820" alt="Windows with the Dock, the notch and the widgets of Gimbal"></p>
+
+**And your trackpad gets powers.** Hold one key. Slide along an edge for volume or brightness, press the top for your music, or draw a shape in the middle.
+
+<p align="center"><img src="docs/pad.jpg" width="820" alt="The trackpad on the screen: a volume slider on the right edge, and a circle being drawn"></p>
+
+## Install On A Mac
+
+<table>
+<tr><td width="50%"><b>1.</b> Press <a href="https://github.com/apple-Intelligencefan/Gimbal/releases/latest/download/Gimbal-Mac.pkg"><b>Download For Mac</b></a> and open the file. macOS does not know Gimbal yet and says no. Click <b>Done</b>, not the blue button.</td><td width="50%"><b>2.</b> Open <b>System Settings</b> → <b>Privacy &amp; Security</b> and scroll down. Click <b>Open Anyway</b>, and <b>Open Anyway</b> once more.</td></tr>
+<tr><td><img src="docs/mac-1.jpg" alt="The macOS window with a ring around Done"></td><td><img src="docs/mac-2.jpg" alt="System Settings with a ring around Open Anyway"></td></tr>
+<tr><td><b>3.</b> The installer opens. Click <b>Continue</b> until you see <b>Install</b>, click that, and type the password of your Mac.</td><td><b>4.</b> Gimbal opens by itself. Pick your apps, and it helps you with the one permission it needs. Done!</td></tr>
+<tr><td><img src="docs/mac-3.jpg" alt="The Gimbal installer with a ring around Install"></td><td><img src="docs/mac-4.jpg" alt="Gimbal asks which apps you want"></td></tr>
+</table>
+
+On macOS 13 or 14 it is shorter: right-click the file, click **Open**, and click **Open** again.
+
+macOS asks this because Gimbal has no paid certificate from Apple. Only say yes to a file that came from this page. Every release is built by GitHub from the code you see here.
+
+## Install On Windows
+
+<table>
+<tr><td width="50%"><b>1.</b> Press <a href="https://github.com/apple-Intelligencefan/Gimbal/releases/latest/download/Gimbal-Windows.exe"><b>Download For Windows</b></a> and open the file. Windows does not know Gimbal yet, so it asks. Click <b>More info</b>.</td><td width="50%"><b>2.</b> Click <b>Run anyway</b>.</td></tr>
+<tr><td><img src="docs/win-1.jpg" alt="The blue Windows window with a ring around More info"></td><td><img src="docs/win-2.jpg" alt="The same window with a ring around Run anyway"></td></tr>
+<tr><td><b>3.</b> Click <b>Install</b>. You do not need to be an administrator.</td><td><b>4.</b> Click <b>Choose Your Apps</b>, and then <b>Add</b> on every app you like. Done!</td></tr>
+<tr><td><img src="docs/win-3.jpg" alt="The Gimbal installer with a ring around Install"></td><td><img src="docs/win-4.jpg" alt="The launcher with a ring around Add"></td></tr>
+</table>
+
+No blue window? Then go on with step 3. If your browser says the file is not often downloaded, choose **Keep**.
+
+Windows asks this because Gimbal has no paid certificate. Only say yes to a file that came from this page.
 
 ## The Apps
 
@@ -34,17 +65,11 @@ Only do that for a file that came from this page. Every release is built by GitH
 
 Every app has its own tab with its own settings, and its own switch.
 
-<p align="center"><img src="docs/widgets.jpg" width="820" alt="Desktop widgets"></p>
-<p align="center"><img src="docs/notch.jpg" width="560" alt="The open notch with a timer"></p>
-
-<p align="center"><img src="docs/windows.jpg" width="640" alt="The Dock, notch and widgets on Windows 11"></p>
-
 ### Cargo
 
 Hold ⌘ and press on a row, and the choice glides down slowly by itself until you let go. You set the speed. Nothing goes away before you saw the list, and everything goes to the Trash.
 
 <p align="center"><img src="docs/cargo.jpg" width="820" alt="Cargo: every file explained"></p>
-<p align="center"><img src="docs/glide.jpg" width="820" alt="Cargo: choosing files with a slow glide"></p>
 
 ## Good To Know
 

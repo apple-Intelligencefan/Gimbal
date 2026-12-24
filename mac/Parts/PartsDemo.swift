@@ -26,6 +26,9 @@ enum PartsDemo {
 
         let dock = DockPart()
         dock.model.settings.downloads = false
+        // Apple's own apps, so a picture never tells which apps somebody uses.
+        dock.model.settings.apps = ["finder", "Safari", "mail", "iCal", "Notes", "Photos", "Music", "Maps", "systempreferences"].map { "com.apple." + $0 }
+        dock.model.settings.openApps = false
         dock.model.refresh()
         dock.model.width = 1300
         Pictures.save("dock", 1300, 260, wait: 1.5, Stand { DockView(model: dock.model, part: dock).frame(width: 1300, height: 200) })
@@ -42,6 +45,17 @@ enum PartsDemo {
             island.model.tab = tab
             Pictures.save("notch-\(tab.rawValue)", 620, 340, wait: 1, Stand { IslandView(model: island.model, part: island).frame(width: 480, height: 300) })
         }
+        island.model.tab = .timer
+        // Everything together, the way your Mac looks with it.
+        Pictures.save("desktop", 1440, 810, wait: 2, Stand {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                ForEach(WidgetSettings().items) { item in card(item.gadget, item.size).offset(x: item.x, y: item.y) }
+                IslandView(model: island.model, part: island).frame(width: 480, height: 300).frame(maxWidth: .infinity, alignment: .top)
+                DockView(model: dock.model, part: dock).frame(width: 1440, height: 200).frame(maxHeight: .infinity, alignment: .bottom)
+            }
+            .frame(width: 1440, height: 810)
+        })
         Pictures.save("windows-grid", 700, 520, Stand { GridView(title: "Safari", done: { _ in }).frame(width: 440, height: 330) })
     }
 

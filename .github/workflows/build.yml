@@ -19,7 +19,8 @@ permissions:
 jobs:
   mac:
     if: inputs.only != 'windows'
-    runs-on: macos-15
+    # An Intel Mac on purpose: those are free right away, and the app gets built for both kinds of chips.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -104,5 +105,8 @@ jobs:
           test "$(cat mac/VERSION)" = "$version"
           grep -qx "version=$version" out/update-mac.txt
           grep -q "^version=$version" out/update-windows.txt
+          # The download buttons in the README always point at these two names.
+          cp "out/Gimbal-$version-Mac.pkg" out/Gimbal-Mac.pkg
+          cp "out/Gimbal-$version-Windows.exe" out/Gimbal-Windows.exe
           ls -la out
           gh release create "$TAG" out/* --verify-tag --title "Gimbal $version" --notes-file NEWS.md
