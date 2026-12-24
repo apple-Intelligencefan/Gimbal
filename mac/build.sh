@@ -249,6 +249,7 @@ work() {
   compile "Gimbal Parts" GimbalParts Shared/*.swift Look/*.swift Agent/Actions.swift Agent/Media.swift Parts/*.swift & jobs+=("$!:GimbalParts")
   compile "Gimbal Files" GimbalFiles Shared/*.swift Look/*.swift Files/*.swift & jobs+=("$!:GimbalFiles")
   compile "Gimbal Cargo" GimbalCargo Shared/*.swift Look/*.swift Files/{FileItem,Walker,FileJobs}.swift Cargo/*.swift & jobs+=("$!:GimbalCargo")
+  compile "Gimbal Colors" GimbalColors Shared/*.swift Look/*.swift Colors/*.swift & jobs+=("$!:GimbalColors")
   compile "Cargo Door" CargoDoor CargoDoor/main.swift & jobs+=("$!:CargoDoor")
   xcrun swiftc -O -swift-version 5 -target "$TARGET" "${cache[@]}" -module-name GimbalChecks \
     Shared/*.swift Agent/Actions.swift Agent/Media.swift Settings/Templates.swift Files/{FileItem,Walker,FileJobs,NamePlan,GitMarks}.swift \
@@ -265,7 +266,7 @@ work() {
   fi
   echo "== Checking the logic"
   "$OUT/checks"
-  strip -x "$OUT/Gimbal" "$OUT/Gimbal Settings" "$OUT/Gimbal Parts" "$OUT/Gimbal Files" "$OUT/Gimbal Cargo" "$OUT/Cargo Door"
+  strip -x "$OUT/Gimbal" "$OUT/Gimbal Settings" "$OUT/Gimbal Parts" "$OUT/Gimbal Files" "$OUT/Gimbal Cargo" "$OUT/Gimbal Colors" "$OUT/Cargo Door"
 
   echo "== Checking that the pad moves with your finger"
   "$OUT/Gimbal" --check-pad || echo "  The pad did not keep up. On a sleeping screen that is normal."
@@ -273,7 +274,7 @@ work() {
   if [ -n "$NUMBER$PUBLIC" ] && [ -e tools/pictures ]; then
     echo "== Drawing pictures of every screen"
     mkdir -p "$OUT/pictures"
-    for one in Settings Parts Files Cargo; do "$OUT/Gimbal $one" --pictures "$PWD/$OUT/pictures" || echo "  no pictures of $one"; done
+    for one in Settings Parts Files Cargo Colors; do "$OUT/Gimbal $one" --pictures "$PWD/$OUT/pictures" || echo "  no pictures of $one"; done
   fi
 
   if [ -n "$NUMBER" ] && [ -e tools/trial ]; then
@@ -283,7 +284,7 @@ work() {
 
   echo "== Making the icons"
   local pair set
-  for pair in icon:Gimbal files:Files cargo:Cargo; do
+  for pair in icon:Gimbal files:Files cargo:Cargo colors:Colors; do
     set="$OUT/${pair#*:}.iconset"; mkdir -p "$set"
     for size in 16 32 128 256 512; do
       sips -z $size $size "art/${pair%%:*}.png" --out "$set/icon_${size}x${size}.png" >/dev/null
@@ -304,7 +305,7 @@ work() {
   cp "$OUT/Gimbal.icns" "$app/Contents/Resources/"
   cp packaging/update.sh "$app/Contents/Resources/"
   local plists=("$app/Contents/Info.plist") inners=()
-  for one in Settings Parts Files Cargo; do
+  for one in Settings Parts Files Cargo Colors; do
     inner="$app/Contents/Helpers/Gimbal $one.app"
     mkdir -p "$inner/Contents/MacOS" "$inner/Contents/Resources"
     cp "$OUT/Gimbal $one" "$inner/Contents/MacOS/Gimbal $one"

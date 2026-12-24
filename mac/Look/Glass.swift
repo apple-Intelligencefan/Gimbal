@@ -8,6 +8,7 @@ enum Ink {
     static let sand = Color(nsColor: Palette.sand)
     static let muted = Color(nsColor: Palette.muted)
     static let dot = Color(nsColor: Palette.dot)
+    static let veil = Color(nsColor: Palette.veil)
 }
 
 /// The colors and the kind of glass that every window of Gimbal uses.
@@ -17,7 +18,11 @@ final class Theme: ObservableObject {
     @Published var hot = Color(nsColor: Palette(Look()).hot)
     @Published var warm = Color(nsColor: Palette(Look()).warm)
     @Published var motion = true
+    @Published private(set) var skins: [SkinPlace: Skin] = [:]
     private var look = Look()
+
+    /// Each part looks this up for itself, so changing one part draws only that part again.
+    func skin(_ place: SkinPlace) -> Skin { skins[place] ?? Skin() }
 
     func adopt(_ config: Config) {
         if look != config.look {
@@ -27,6 +32,11 @@ final class Theme: ObservableObject {
             warm = Color(nsColor: palette.warm)
         }
         if glass != config.parts.glass { glass = config.parts.glass }
+        let all = Dictionary(uniqueKeysWithValues: SkinPlace.allCases.map { ($0, config.skin(of: $0)) })
+        if skins != all {
+            skins = all
+            GlassPanel.dress()
+        }
         let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let wanted = config.switches.animations && !calm
         if motion != wanted { motion = wanted }
@@ -45,7 +55,6 @@ struct BlurBack: NSViewRepresentable {
         let view = NSVisualEffectView()
         view.state = .active
         view.isEmphasized = false
-        view.appearance = NSAppearance(named: .vibrantDark)
         view.material = material
         view.blendingMode = inside ? .withinWindow : .behindWindow
         return view
@@ -53,13 +62,60 @@ struct BlurBack: NSViewRepresentable {
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
         if view.material != material { view.material = material }
+        let name: NSAppearance.Name = context.environment.colorScheme == .dark ? .vibrantDark : .vibrantLight
+        if view.appearance?.name != name { view.appearance = NSAppearance(named: name) }
     }
+}
+
+/// The color you chose for a part. nil means the normal light or dark glass.
+private struct PaintKey: EnvironmentKey { static let defaultValue: Color? = nil }
+
+extension EnvironmentValues {
+    var paint: Color? {
+        get { self[PaintKey.self] }
+        set { self[PaintKey.self] = newValue }
+    }
+}
+
+/// Gives a part its own light, dark or color, and changes it at once when you choose something else.
+struct Skinned<Content: View>: View {
+    @ObservedObject private var theme = Theme.shared
+    let place: SkinPlace
+    @ViewBuilder let content: Content
+
+    var body: some View { content.environment(\.paint, theme.skin(place).paint.map { Color(nsColor: $0) }) }
+}
+
+/// The same for a whole window of its own.
+struct Dress: ViewModifier {
+    @ObservedObject private var theme = Theme.shared
+    let place: SkinPlace
+
+    private var scheme: ColorScheme? {
+        let skin = theme.skin(place)
+        switch skin.mode {
+        case .system: return nil
+        case .dark: return .dark
+        case .light: return .light
+        case .color: return skin.needsWhite ? .dark : .light
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.environment(\.paint, theme.skin(place).paint.map { Color(nsColor: $0) }).preferredColorScheme(scheme)
+    }
+}
+
+extension View {
+    func dressed(_ place: SkinPlace) -> some View { modifier(Dress(place: place)) }
 }
 
 /// Liquid Glass. macOS 26 brings its own; on older versions Gimbal draws it: a blur, a sheen at the top,
 /// a glow of the theme color at the bottom, and a bright edge that turns towards the pointer.
 struct GlassSurface<S: InsettableShape>: View {
     @ObservedObject private var theme = Theme.shared
+    @Environment(\.paint) private var paint
+    @Environment(\.colorScheme) private var scheme
     let shape: S
     var light: UnitPoint = .topLeading
     var strong = false
@@ -68,13 +124,13 @@ struct GlassSurface<S: InsettableShape>: View {
     var body: some View {
         ZStack {
             back
-            shape.fill(Ink.back.opacity(dark))
+            shape.fill((paint ?? Ink.back).opacity(paint == nil ? dark : min(0.94, dark + 0.3)))
             shape.fill(LinearGradient(
                 colors: [theme.hot.opacity(0), theme.hot.opacity(theme.glass.tint * 0.42)],
                 startPoint: .init(x: 0.5, y: 0.35), endPoint: .bottom))
             shape.fill(LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(0.17), location: 0),
+                    .init(color: Color.white.opacity(scheme == .dark ? 0.17 : 0.5), location: 0),
                     .init(color: Color.white.opacity(0.05), location: 0.32),
                     .init(color: Color.white.opacity(0), location: 0.5),
                 ], startPoint: .top, endPoint: .bottom))
@@ -134,6 +190,7 @@ struct GlassSurface<S: InsettableShape>: View {
 /// Puts content on glass and lets the light follow the pointer.
 struct GlassBody<S: InsettableShape>: ViewModifier {
     @ObservedObject private var theme = Theme.shared
+    @Environment(\.colorScheme) private var scheme
     @State private var light = UnitPoint(x: 0.25, y: 0)
     @State private var size = CGSize(width: 1, height: 1)
     let shape: S
@@ -150,7 +207,7 @@ struct GlassBody<S: InsettableShape>: ViewModifier {
                     .onChange(of: box.size) { new in size = new }
             })
             .compositingGroup()
-            .shadow(color: Color.black.opacity(lift > 0 ? 0.42 : 0), radius: lift, y: lift * 0.4)
+            .shadow(color: Color.black.opacity(lift > 0 ? (scheme == .dark ? 0.42 : 0.2) : 0), radius: lift, y: lift * 0.4)
             .onContinuousHover { phase in
                 guard theme.glass.liveLight else { return }
                 switch phase {
@@ -195,9 +252,9 @@ struct DropButton: ButtonStyle {
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundColor(on ? Ink.back : Ink.sand)
             .frame(minWidth: size, minHeight: size)
-            .background(Capsule(style: .circular).fill(on ? theme.hot : Color.white.opacity(configuration.isPressed ? 0.22 : 0.1)))
+            .background(Capsule(style: .circular).fill(on ? theme.hot : Ink.veil.opacity(configuration.isPressed ? 0.22 : 0.1)))
             .overlay(Capsule(style: .circular).strokeBorder(LinearGradient(
-                colors: [Color.white.opacity(0.4), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+                colors: [Ink.veil.opacity(0.4), Ink.veil.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
             .animation(theme.spring, value: configuration.isPressed)
             .contentShape(Capsule(style: .circular))
@@ -214,8 +271,8 @@ struct PillButton: ButtonStyle {
             .foregroundColor(on ? Ink.back : Ink.sand)
             .padding(.horizontal, 10)
             .frame(height: 24)
-            .background(Capsule(style: .circular).fill(on ? theme.hot : Color.white.opacity(configuration.isPressed ? 0.22 : 0.1)))
-            .overlay(Capsule(style: .circular).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
+            .background(Capsule(style: .circular).fill(on ? theme.hot : Ink.veil.opacity(configuration.isPressed ? 0.22 : 0.1)))
+            .overlay(Capsule(style: .circular).strokeBorder(Ink.veil.opacity(0.14), lineWidth: 0.8))
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(theme.spring, value: configuration.isPressed)
             .contentShape(Capsule(style: .circular))
@@ -242,7 +299,7 @@ struct DotRing: View {
                 let x = size.width / 2 + CGFloat(cos(angle)) * radius
                 let y = size.height / 2 + CGFloat(sin(angle)) * radius
                 let spot = Path(ellipseIn: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
-                context.fill(spot, with: .color(glow > 0 ? theme.hot.opacity(0.35 + 0.65 * glow) : Color.white.opacity(0.16)))
+                context.fill(spot, with: .color(glow > 0 ? theme.hot.opacity(0.35 + 0.65 * glow) : Ink.veil.opacity(0.16)))
             }
         }
         .accessibilityHidden(true)
@@ -264,7 +321,7 @@ struct DotBar: View {
                 let glow = min(1, max(0, lit - Double(i)))
                 let x = (CGFloat(i) + 0.5) * gap
                 let spot = Path(ellipseIn: CGRect(x: x - d / 2, y: size.height / 2 - d / 2, width: d, height: d))
-                context.fill(spot, with: .color(glow > 0 ? theme.hot.opacity(0.35 + 0.65 * glow) : Color.white.opacity(0.16)))
+                context.fill(spot, with: .color(glow > 0 ? theme.hot.opacity(0.35 + 0.65 * glow) : Ink.veil.opacity(0.16)))
             }
         }
         .frame(height: 6)
@@ -296,7 +353,7 @@ struct DotGraph: View {
                     let y = size.height - (CGFloat(r) + 0.5) * gap
                     let spot = Path(ellipseIn: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
                     let shade = 0.45 + 0.55 * Double(r + 1) / Double(rows)
-                    context.fill(spot, with: .color(on ? theme.hot.opacity(shade) : Color.white.opacity(0.14)))
+                    context.fill(spot, with: .color(on ? theme.hot.opacity(shade) : Ink.veil.opacity(0.14)))
                 }
             }
         }
@@ -316,6 +373,9 @@ struct DotText: View {
         "6": [6, 8, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 8, 8, 8], "8": [14, 17, 17, 14, 17, 17, 14],
         "9": [14, 17, 17, 15, 1, 2, 12], ":": [0, 1, 1, 0, 1, 1, 0], ".": [0, 0, 0, 0, 0, 1, 1],
         "-": [0, 0, 0, 31, 0, 0, 0], "%": [24, 25, 2, 4, 8, 19, 3], " ": [0, 0, 0, 0, 0, 0, 0],
+        "A": [14, 17, 17, 31, 17, 17, 17], "B": [30, 17, 17, 30, 17, 17, 30], "C": [14, 17, 16, 16, 16, 17, 14],
+        "D": [28, 18, 17, 17, 17, 18, 28], "E": [31, 16, 16, 30, 16, 16, 31], "F": [31, 16, 16, 30, 16, 16, 16],
+        "#": [10, 10, 31, 10, 31, 10, 10],
     ]
 
     private static func wide(_ c: Character) -> Int { c == ":" || c == "." ? 1 : (c == " " ? 2 : 5) }
@@ -342,7 +402,7 @@ struct DotText: View {
                         if on {
                             context.fill(spot, with: .color(color ?? Ink.sand))
                         } else if theme.glass.dots {
-                            context.fill(spot, with: .color(Color.white.opacity(0.07)))
+                            context.fill(spot, with: .color(Ink.veil.opacity(0.07)))
                         }
                     }
                 }
@@ -360,11 +420,17 @@ struct DotText: View {
 final class GlassPanel: NSPanel {
     var takesKeys = false
     var onEscape: (() -> Void)?
+    /// Decides if it is light, dark or a color.
+    let place: SkinPlace
+    private static let all = NSHashTable<GlassPanel>.weakObjects()
+
+    static func dress() { all.allObjects.forEach { $0.appearance = Theme.shared.skin($0.place).appearance } }
 
     override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
 
-    init(level: NSWindow.Level, takesKeys: Bool = false) {
+    init(level: NSWindow.Level, takesKeys: Bool = false, place: SkinPlace) {
+        self.place = place
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -377,14 +443,15 @@ final class GlassPanel: NSPanel {
         isReleasedWhenClosed = false
         isMovable = false
         animationBehavior = .none
-        appearance = NSAppearance(named: .darkAqua)
+        appearance = Theme.shared.skin(place).appearance
+        GlassPanel.all.add(self)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
     }
 
     override func cancelOperation(_ sender: Any?) { onEscape?() }
 
     func show<V: View>(_ view: V) {
-        let host = FirstClickHost(rootView: AnyView(view))
+        let host = FirstClickHost(rootView: AnyView(Skinned(place: place) { view }))
         host.sizingOptions = []
         contentView = host
     }

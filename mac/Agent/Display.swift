@@ -7,6 +7,20 @@ enum Card {
     case buttons(index: Int?, held: Bool)
     case stroke([Pt])
     case flash(title: String, symbol: String, good: Bool)
+    case formed(Drawn)
+}
+
+/// What you drew, on its way to the clean drawing, and then into the app that opens.
+struct Drawn {
+    /// On the pad, from 0 to 1.
+    var from: [Pt]
+    /// The clean drawing, in its own size.
+    var to: [Pt]
+    var wide: Double
+    var title: String
+    var symbol: String
+    var icon: NSImage?
+    var leaving = false
 }
 
 /// Owns the display window. It is only on screen, and only redrawn, while there is something to show.
@@ -44,6 +58,7 @@ final class Display {
         guard let view = view else { return }
         // A result stays readable for a moment after the key is let go.
         if case .flash = view.card { return }
+        if case .formed = view.card { return }
         hide(after: 0)
     }
 
@@ -87,7 +102,54 @@ final class Display {
         guard let view = view, panel?.isVisible == true else { return }
         view.finger = nil
         if case .flash = view.card { return }
+        if case .formed = view.card { return }
         hide(after: 0.55)
+    }
+
+    // MARK: Drawings
+
+    /// Your line turns into the drawing that it looks like, and waits there until you let go of the key.
+    func form(_ line: [Pt], into shape: PadShape, wide: Double) {
+        let action = shape.action
+        var clean = config.look.drawing == .clean ? shape.samples.first ?? [] : []
+        // Your own line, only without the trembling. The shape itself is in real proportions.
+        if clean.count < 2 { clean = Recognizer.smooth(line.map { Pt(x: $0.x * wide, y: $0.y) }) }
+        let pair = Recognizer.pair(line.map { Pt(x: $0.x * wide, y: $0.y) }, clean)
+        var icon: NSImage?
+        if action.kind == .open, !action.value.isEmpty, !action.value.contains("://") {
+            icon = NSWorkspace.shared.icon(forFile: (action.value as NSString).expandingTildeInPath)
+        }
+        guard config.switches.display else { return }
+        view?.finger = nil
+        view?.restart()
+        show(.formed(Drawn(
+            from: pair.from.map { Pt(x: $0.x / wide, y: $0.y) }, to: pair.to, wide: wide,
+            title: "\(shape.name)  →  \(action.title)", symbol: action.kind.symbol, icon: icon)))
+    }
+
+    /// The key went up.
+    func release() {
+        guard let view = view, case .formed(var drawn) = view.card else { return }
+        guard smooth, config.switches.opening else {
+            view.card = .flash(title: drawn.title, symbol: drawn.symbol, good: true)
+            show(view.card)
+            hide(after: 0.8)
+            return
+        }
+        drawn.leaving = true
+        view.card = .formed(drawn)
+        view.leave()
+        view.startRipple()
+        animate()
+        hide(after: 0.75)
+    }
+
+    /// The drawing was taken back.
+    func drop() {
+        guard let view = view, case .formed = view.card else { return }
+        view.card = .none
+        view.needsDisplay = true
+        hide(after: 0)
     }
 
     // MARK: Window
@@ -227,6 +289,10 @@ final class DisplayView: NSView {
     private var shownSteps = 0.0
     private var shownIndex = 0.0
     private var ripple: Double?
+    /// From your line to the clean drawing, and from the drawing into the app.
+    private var turned = 1.0
+    private var left: Double?
+    private var zoneShown = Engine.Zone.none
     private var images: [String: NSImage] = [:]
 
     override var isFlipped: Bool { true }
@@ -267,13 +333,23 @@ final class DisplayView: NSView {
         config = new
         palette = Palette(new.look)
         images = [:]
-        plate.backgroundColor = Palette.ink.withAlphaComponent(CGFloat(new.look.opacity)).cgColor
+        let skin = new.skin(of: .trackpad)
+        appearance = skin.appearance
+        // Layers do not follow light and dark by themselves.
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            plate.backgroundColor = (skin.paint ?? Palette.ink.flat).withAlphaComponent(CGFloat(new.look.opacity)).cgColor
+        }
         plate.borderColor = palette.warm.withAlphaComponent(0.45).cgColor
         needsDisplay = true
     }
 
     private var s: CGFloat { CGFloat(config.look.scale) }
     private var whole: Bool { config.look.style == .wholePad }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if config.skin(of: .trackpad).mode == .system { adopt(config) }
+    }
 
     // MARK: Size
 
@@ -289,6 +365,7 @@ final class DisplayView: NSView {
                 let count = CGFloat(max(1, layoutShown.buttons.count))
                 size = NSSize(width: max(200, count * 78 + 12), height: config.look.labels ? 74 : 58)
             case .stroke: size = NSSize(width: 230, height: 230 / CGFloat(TouchReader.shared.aspect))
+            case .formed: size = NSSize(width: 230, height: 230 / CGFloat(TouchReader.shared.aspect) + 30)
             case .flash(let title, _, _):
                 let width = (title as NSString).size(withAttributes: [.font: font(14, .semibold)]).width / s
                 size = NSSize(width: min(420, width + 78), height: 48)
@@ -312,12 +389,19 @@ final class DisplayView: NSView {
     // MARK: Motion
 
     func startRipple() { ripple = 0 }
+    func restart() {
+        turned = 0
+        left = nil
+    }
+    func leave() { left = 0 }
 
     func settle() {
         shownLevel = targetLevel
         shownSteps = targetSteps
         shownIndex = targetIndex
         ripple = nil
+        turned = 1
+        if left != nil { left = 1 }
         needsDisplay = true
     }
 
@@ -345,6 +429,23 @@ final class DisplayView: NSView {
                 value = target
             } else {
                 value += gap * speed
+                busy = true
+            }
+        }
+        if case .slider(let zone, _, _, _, _, _) = card, zone != zoneShown {
+            // Another edge starts at its own level. Brightness never begins where the volume was.
+            zoneShown = zone
+            shownLevel = targetLevel
+            shownSteps = targetSteps
+            needsDisplay = true
+        }
+        if case .formed = card {
+            if turned < 1 {
+                turned = min(1, turned + 1.0 / 20)
+                busy = true
+            }
+            if let now = left, now < 1 {
+                left = min(1, now + 1.0 / 34)
                 busy = true
             }
         }
@@ -381,6 +482,8 @@ final class DisplayView: NSView {
         case .stroke(let points):
             field(inner.insetBy(dx: 12 * s, dy: 12 * s), 13 * s)
             trail(points, in: inner)
+        case .formed(let drawn):
+            paintFormed(inner, drawn)
         case .flash(let title, let symbol, let good):
             paintFlash(inner, title, symbol, good, dots: true)
         }
@@ -436,7 +539,7 @@ final class DisplayView: NSView {
     }
 
     private func dot(_ center: NSPoint, _ size: CGFloat, _ glow: Double, _ tone: Double) {
-        let color = Palette.dot.blended(withFraction: CGFloat(glow), of: palette.mix(tone)) ?? palette.hot
+        let color = Palette.dot.flat.blended(withFraction: CGFloat(glow), of: palette.mix(tone)) ?? palette.hot
         color.setFill()
         let d = size * CGFloat(0.72 + 0.28 * glow)
         NSBezierPath(ovalIn: NSRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)).fill()
@@ -515,7 +618,7 @@ final class DisplayView: NSView {
                 if glow >= 0 {
                     dot(p, 3.4 * s, glow, glow)
                 } else {
-                    Palette.dot.withAlphaComponent(CGFloat(1 + glow)).setFill()
+                    Palette.dot.flat.withAlphaComponent(CGFloat(1 + glow)).setFill()
                     let d = 2.2 * s
                     NSBezierPath(ovalIn: NSRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)).fill()
                 }
@@ -546,6 +649,52 @@ final class DisplayView: NSView {
             let d = 7 * s
             NSBezierPath(ovalIn: NSRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)).fill()
         }
+    }
+
+    /// The line glides into its clean shape. When it leaves, it folds into the middle and the app comes out of it.
+    private func paintFormed(_ box: NSRect, _ drawn: Drawn) {
+        let low: CGFloat = 32 * s
+        let area = NSRect(x: box.minX, y: box.minY, width: box.width, height: box.height - low)
+        let gone = left ?? 0
+        if !whole { field(area.insetBy(dx: 12 * s, dy: 12 * s), 13 * s, quiet: true) }
+        let xs = drawn.to.map { $0.x }, ys = drawn.to.map { $0.y }
+        guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return }
+        let room = area.insetBy(dx: 30 * s, dy: 20 * s)
+        let scale = min(room.width / CGFloat(max(x1 - x0, 0.001)), room.height / CGFloat(max(y1 - y0, 0.001)))
+        let t = turned, glide = CGFloat(1 - pow(1 - t, 3))
+        let fold = CGFloat(gone < 0.45 ? pow(gone / 0.45, 2) : 1)
+        let points = zip(drawn.from, drawn.to).map { a, b -> NSPoint in
+            let start = point(a, in: area)
+            let x = area.midX + CGFloat(b.x - (x0 + x1) / 2) * scale, y = area.midY - CGFloat(b.y - (y0 + y1) / 2) * scale
+            let p = NSPoint(x: start.x + (x - start.x) * glide, y: start.y + (y - start.y) * glide)
+            return NSPoint(x: p.x + (area.midX - p.x) * fold, y: p.y + (area.midY - p.y) * fold)
+        }
+        if gone < 0.5, points.count > 1 {
+            // A light runs along the line once while it forms.
+            let bead = t * Double(points.count)
+            for i in 1..<points.count {
+                let path = NSBezierPath()
+                path.move(to: points[i - 1])
+                path.line(to: points[i])
+                path.lineCapStyle = .round
+                let near = max(0, 1 - abs(Double(i) - bead) / 7) * (t < 1 ? 1 : 0)
+                path.lineWidth = (4.6 + 3 * CGFloat(near)) * s * (1 - 0.6 * fold)
+                (palette.mix(Double(i) / Double(points.count)).blended(withFraction: CGFloat(near * 0.7), of: .white) ?? palette.hot).setStroke()
+                path.stroke()
+            }
+        }
+        if gone > 0.3 {
+            let part = min(1, (gone - 0.3) / 0.7)
+            // It springs a little past its size and comes back.
+            let size = CGFloat(1 - pow(1 - part, 3) + 0.16 * sin(part * .pi)) * 58 * s
+            let spot = NSRect(x: area.midX - size / 2, y: area.midY - size / 2, width: size, height: size)
+            if let image = drawn.icon {
+                image.draw(in: spot, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            } else {
+                icon(drawn.symbol, size * 0.62, palette.hot, NSPoint(x: spot.midX, y: spot.midY))
+            }
+        }
+        text(drawn.title, 12, .semibold, Palette.sand, NSRect(x: box.minX + 12 * s, y: box.maxY - low + 2 * s, width: box.width - 24 * s, height: 18 * s), .center)
     }
 
     // MARK: The whole pad
@@ -591,12 +740,13 @@ final class DisplayView: NSView {
                          index, held)
         }
         if case .stroke(let points) = card { trail(points, in: box) }
+        if case .formed(let drawn) = card { paintFormed(box, drawn) }
         if case .flash(let title, let symbol, let good) = card {
             let width = min(box.width - 40 * s,
                             (title as NSString).size(withAttributes: [.font: font(14, .semibold)]).width + 78 * s)
             let pill = NSRect(x: box.midX - width / 2, y: box.midY - 22 * s, width: width, height: 44 * s)
             let path = NSBezierPath(roundedRect: pill, xRadius: 22 * s, yRadius: 22 * s)
-            Palette.ink.withAlphaComponent(0.92).setFill()
+            Palette.ink.flat.withAlphaComponent(0.92).setFill()
             path.fill()
             palette.warm.withAlphaComponent(0.5).setStroke()
             path.stroke()
@@ -607,7 +757,7 @@ final class DisplayView: NSView {
     private func rail(_ frame: NSRect, _ slot: SliderSlot, _ active: Bool, _ level: Double?, flat: Bool) {
         let box = frame.insetBy(dx: 5 * s, dy: 5 * s)
         let path = NSBezierPath(roundedRect: box, xRadius: 13 * s, yRadius: 13 * s)
-        (active ? Palette.raised : Palette.panel).withAlphaComponent(0.85).setFill()
+        (active ? Palette.raised : Palette.panel).flat.withAlphaComponent(0.85).setFill()
         path.fill()
         palette.warm.withAlphaComponent(active ? 0.9 : 0.28).setStroke()
         path.lineWidth = active ? 1.5 : 1

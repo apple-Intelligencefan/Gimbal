@@ -27,6 +27,12 @@ namespace Gimbal {
         public DateTime UsedAt = DateTime.MinValue;
         /// <summary>A text to show, a sign, and whether it worked.</summary>
         public Action<string, string, bool> Say = (a, b, c) => { };
+        /// <summary>A drawing that waits until you let go of the key, with the line you drew.</summary>
+        public PadShape Ready { get; private set; }
+        /// <summary>The pad that was locked open has no key to let go of.</summary>
+        public bool Locked;
+        public Action<List<Pt>, PadShape> Form = (a, b) => { };
+        public Action Dropped = () => { };
         public Action Changed = () => { }, Tick = () => { };
         public Func<double, Action, Action> Later = (s, a) => () => { };
 
@@ -71,6 +77,7 @@ namespace Gimbal {
         void Land(Pt p) {
             start = last = p;
             Zone = ZoneAt(p);
+            if (Zone != Zone.Draw) Forget();
             switch (Zone) {
                 case Zone.Left: Driver = new SliderDriver(Set.Left); break;
                 case Zone.Right: Driver = new SliderDriver(Set.Right); break;
@@ -123,9 +130,12 @@ namespace Gimbal {
             if (was == Zone.Buttons && !Held && Button >= 0) Do(Set.Row1[Button].Tap, null);
             if (was == Zone.Draw && Drawing) {
                 // Real proportions, so a round circle on a wide trackpad stays round.
-                var hit = Recognizer.Match(Stroke.Select(q => new Pt(q.X * Aspect, q.Y)).ToList(), shapes, Set.Strictness);
-                if (hit == null) Say("No Match", "\uE9CE", false); else Do(hit.Action, hit.Name);
-            }
+                var hit = Recognizer.Match(Stroke.Select(q => new Pt(q.X * Aspect, q.Y)).ToList(), shapes, Set.Strictness, Set.Closest);
+                Ready = null;
+                if (hit == null) Say("No Match", "\uE9CE", false);
+                else if (!Set.OnRelease || Locked || hit.Action.Empty) Do(hit.Action, hit.Name);
+                else { Tick(); Ready = hit; Form(Stroke, hit); }
+            } else if (was == Zone.Draw) Forget(); // A tap takes it back.
             Driver?.End();
             Driver = null;
             Button = -1;
@@ -141,6 +151,25 @@ namespace Gimbal {
             Held = Drawing = false;
             Stroke = new List<Pt>();
             Zone = Zone.None;
+        }
+
+        void Forget() {
+            if (Ready == null) return;
+            Ready = null;
+            Dropped();
+        }
+
+        /// <summary>The pad closed for another reason. Nothing happens.</summary>
+        public void Drop() => Ready = null;
+
+        /// <summary>The key went up: what you drew happens now.</summary>
+        public PadShape Release() {
+            // Many people let go of the key while the finger is still there. That drawing counts too, unless it was only a twitch.
+            if (Drawing && Set.OnRelease && Recognizer.Length(Stroke) > 0.22) Lift();
+            var one = Ready;
+            Ready = null;
+            if (one != null) Actions.Run(one.Action);
+            return one;
         }
 
         void Do(PadAction a, string name) {
@@ -191,6 +220,8 @@ namespace Gimbal {
             reader = new TouchReader(ears.Handle) { Frame = f => { touched = DateTime.Now; engine.Aspect = reader.Aspect; engine.Frame(f); } };
             engine.Changed = () => { onControl = engine.OnControl; window?.View.Refresh(); };
             engine.Say = (text, glyph, good) => { Used++; Happened?.Invoke(text); window?.View.Flash(text, glyph, good); };
+            engine.Form = (line, shape) => { Used++; Happened?.Invoke(shape.Name); window?.View.Form(line, shape); };
+            engine.Dropped = () => window?.View.Clear();
             engine.Tick = () => { if (Store.Now.Pad.Sounds) System.Media.SystemSounds.Beep.Play(); };
             engine.Later = (s, a) => { var t = Ui.After(s, a); return t.Stop; };
             Apply();
@@ -290,12 +321,16 @@ namespace Gimbal {
                     tapped = DateTime.MinValue;
                     Open();
                     latched = true;
+                    engine.Locked = true;
                     window?.View.Flash("Pad Stays Open", "\uE718", true);
                     return;
                 }
                 tapped = DateTime.Now;
             }
-            if (!latched) Close();
+            if (latched) return;
+            var hit = open && !blocked ? engine.Release() : null;
+            if (hit != null) window?.View.Leave();
+            Close(hit != null ? 0.55 : 0);
         }
 
         static bool MayOpen() {
@@ -334,16 +369,20 @@ namespace Gimbal {
         }
 
         /// <summary>Everything goes back to normal here, whatever the reason for closing was.</summary>
-        void Close() {
+        void Close() => Close(0);
+
+        void Close(double linger) {
             wait?.Stop();
             latched = false;
+            engine.Locked = false;
             if (!open) return;
             open = false;
             watchdog?.Stop();
             reader.Stop();
             engine.Cancel();
+            if (linger == 0) engine.Drop();
             hooks?.BeginInvoke(new Action(() => { if (!open && mouseHook != IntPtr.Zero) { Native.UnhookWindowsHookEx(mouseHook); mouseHook = IntPtr.Zero; } }));
-            window?.Vanish();
+            if (linger == 0) window?.Vanish(); else Ui.After(linger, () => { if (!open) window?.Vanish(); });
             Happened?.Invoke("close");
         }
 
@@ -414,10 +453,81 @@ namespace Gimbal {
         public PadView(PadEngine engine) { e = engine; ClipToBounds = true; }
 
         public void Refresh() => InvalidateVisual();
-        public void Clear() { words = null; InvalidateVisual(); }
+        public void Clear() { words = null; formed = null; moving?.Stop(); InvalidateVisual(); }
 
-        public void Flash(string text, string glyph, bool ok) {
-            words = text; sign = glyph; good = ok;
+        // Your line on its way to the clean drawing, and then into the app.
+        (List<Pt> from, List<Pt> to)? formed;
+        double turned, left;
+        bool leaving;
+        string label;
+        System.Windows.Media.Imaging.BitmapSource picture;
+        DispatcherTimer moving;
+
+        public void Form(List<Pt> line, PadShape shape) {
+            words = null;
+            gone?.Stop();
+            // Real proportions while it is compared, and the size of the pad again to draw it.
+            var real = line.Select(q => new Pt(q.X * e.Aspect, q.Y)).ToList();
+            var clean = e.Set.Clean && shape.Samples.Count > 0 ? Recognizer.Unpack(shape.Samples[0]) : real;
+            var pair = Recognizer.Pair(real, clean);
+            formed = (pair.from.Select(q => new Pt(q.X / e.Aspect, q.Y)).ToList(), pair.to);
+            label = shape.Name + "  \u2192  " + Actions.Title(shape.Action);
+            picture = shape.Action.Kind == "open" && !shape.Action.Value.Contains("://") ? AppIcon.Of(shape.Action.Value) as System.Windows.Media.Imaging.BitmapSource : null;
+            glyph = Actions.Of(shape.Action.Kind).Glyph;
+            leaving = false;
+            left = 0;
+            turned = Store.Now.Motion ? 0 : 1;
+            Move();
+        }
+
+        string glyph;
+
+        /// <summary>The key went up: the drawing folds into the middle, and what it opens comes out.</summary>
+        public void Leave() {
+            if (formed == null) return;
+            leaving = true;
+            left = Store.Now.Motion ? 0 : 1;
+            Move();
+        }
+
+        void Move() {
+            moving?.Stop();
+            InvalidateVisual();
+            if (!Store.Now.Motion) return;
+            moving = Ui.Every(1.0 / 60, () => {
+                turned = Math.Min(1, turned + 1.0 / 20);
+                if (leaving) left = Math.Min(1, left + 1.0 / 30);
+                if (turned >= 1 && (!leaving || left >= 1)) moving.Stop();
+                InvalidateVisual();
+            });
+        }
+
+        void PaintFormed(DrawingContext d, double top, double low, double k) {
+            double w = ActualWidth, cx = w / 2, high = ActualHeight - top - low, cy = top + high / 2 - 8 * k;
+            var (from, to) = formed.Value;
+            double x0 = to.Min(q => q.X), x1 = to.Max(q => q.X), y0 = to.Min(q => q.Y), y1 = to.Max(q => q.Y);
+            var scale = Math.Min(w * 0.5 / Math.Max(0.001, x1 - x0), (high - 52 * k) / Math.Max(0.001, y1 - y0));
+            double glide = 1 - Math.Pow(1 - turned, 3), fold = left < 0.45 ? Math.Pow(left / 0.45, 2) : 1;
+            var at = from.Zip(to, (a, b) => {
+                var s = On(a);
+                double x = cx + (b.X - (x0 + x1) / 2) * scale, y = cy - (b.Y - (y0 + y1) / 2) * scale;
+                x = s.X + (x - s.X) * glide; y = s.Y + (y - s.Y) * glide;
+                return new Point(x + (cx - x) * fold, y + (cy - y) * fold);
+            }).ToList();
+            if (left < 0.5) for (var i = 1; i < at.Count; i++)
+                d.DrawLine(new Pen(Look.B(Look.Meter((double)i / at.Count)), 4.6 * k * (1 - 0.6 * fold)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, at[i - 1], at[i]);
+            if (left > 0.3) {
+                var part = Math.Min(1, (left - 0.3) / 0.7);
+                var size = (1 - Math.Pow(1 - part, 3) + 0.16 * Math.Sin(part * Math.PI)) * 56 * k;
+                if (picture != null) d.DrawImage(picture, new Rect(cx - size / 2, cy - size / 2, size, size));
+                else if (size > 4) Middle(d, Words(glyph, size * 0.6, Look.B(Look.Hot), Look.Icons), cx, cy);
+            }
+            Middle(d, Words(label, 13 * k, Look.B(Look.Sand), null, true), cx, ActualHeight - low - 16 * k);
+        }
+
+        public void Flash(string text, string icon, bool ok) {
+            formed = null;
+            words = text; sign = icon; good = ok;
             gone?.Stop();
             gone = Ui.After(1.1, Clear);
             InvalidateVisual();
@@ -430,7 +540,7 @@ namespace Gimbal {
 
         protected override void OnRender(DrawingContext d) {
             double w = ActualWidth, h = ActualHeight, edge = w * e.Set.Edge, row = h * e.Set.Row, k = w / 420;
-            Brush hot = Look.B(Look.Hot), sand = Look.B(Look.Sand), muted = Look.B(Look.Muted), soft = Look.B(Colors.White, 0.07);
+            Brush hot = Look.B(Look.Hot), sand = Look.B(Look.Sand), muted = Look.B(Look.Muted), soft = Look.B(Look.Veil, 0.07);
             bool hasRow = e.Set.Buttons && e.Set.Row1.Count > 0, foot = e.Set.Bottom.Kind != "off";
             double top = hasRow ? row : 0, low = foot ? row : 0;
 
@@ -441,7 +551,7 @@ namespace Gimbal {
                     var r = new Rect(i * each + 7 * k, 7 * k, each - 14 * k, row - 10 * k);
                     d.DrawRoundedRectangle(on ? hot : soft, null, r, 14 * k, 14 * k);
                     var a = on && e.Held ? e.Set.Row1[i].Hold : e.Set.Row1[i].Tap;
-                    Middle(d, Words(Actions.Of(a.Kind).Glyph, 17 * k, on ? Look.B(Look.Ink) : sand, Look.Icons), r.X + r.Width / 2, r.Y + r.Height / 2);
+                    Middle(d, Words(Actions.Of(a.Kind).Glyph, 17 * k, on ? Look.B(Look.OnHot) : sand, Look.Icons), r.X + r.Width / 2, r.Y + r.Height / 2);
                 }
             }
             Side(d, e.Set.Left, Zone.Left, new Rect(7 * k, top + 6 * k, edge - 10 * k, h - top - low - 12 * k), k);
@@ -475,7 +585,8 @@ namespace Gimbal {
                 d.DrawEllipse(Look.B(Look.Hot, 0.22), null, p, 15 * k, 15 * k);
                 d.DrawEllipse(e.Zone == Zone.None ? muted : sand, null, p, 5.5 * k, 5.5 * k);
             }
-            if (words != null) {
+            if (formed != null && !e.Drawing) PaintFormed(d, top, low, k);
+            else if (words != null) {
                 double cy = top + (h - top - low) / 2;
                 Middle(d, Words(sign, 25 * k, good ? hot : muted, Look.Icons), w / 2, cy - 15 * k);
                 Middle(d, Words(words, 14.5 * k, sand, null, true), w / 2, cy + 17 * k);
@@ -487,7 +598,7 @@ namespace Gimbal {
         void Side(DrawingContext d, SliderSlot slot, Zone zone, Rect r, double k) {
             if (slot.Kind == "off" || r.Width < 4 || r.Height < 20) return;
             var on = e.Zone == zone;
-            d.DrawRoundedRectangle(on ? Look.B(Look.Hot, 0.24) : Look.B(Colors.White, 0.07), null, r, 14 * k, 14 * k);
+            d.DrawRoundedRectangle(on ? Look.B(Look.Hot, 0.24) : Look.B(Look.Veil, 0.07), null, r, 14 * k, 14 * k);
             Middle(d, Words(Sliders.Of(slot.Kind).glyph, 15 * k, on ? Look.B(Look.Hot) : Look.B(Look.Muted), Look.Icons), r.X + r.Width / 2, r.Bottom - 17 * k);
             var level = on ? e.Driver?.Level : null;
             const int n = 11;

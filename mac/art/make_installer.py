@@ -132,7 +132,7 @@ if __name__ == "__main__":
     moving(False, "background")
     moving(True, "background-dark")
     page("welcome", """<h2>Gimbal</h2>
-<p>One app with ten small tools: trackpad controls, a glass Dock, a notch, desktop widgets, menu bar figures, window shortcuts, a clipboard history, wallpapers, a file browser, and Cargo for cleaning up and moving to a new Mac. You only add the ones you want.</p>
+<p>One app with eleven small tools: trackpad controls, a glass Dock, a notch, desktop widgets, menu bar figures, window shortcuts, a clipboard history, wallpapers, a file browser, Color Scan, and Cargo for cleaning up and moving to a new Mac. You only add the ones you want.</p>
 <p>Gimbal goes in your Applications folder. It needs macOS 13 or later.</p>
 <p>Click <b>Continue</b>, and then <b>Install</b>.</p>""")
     page("conclusion", """<h2>Pick Your Apps</h2>

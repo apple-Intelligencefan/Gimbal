@@ -64,7 +64,7 @@ final class MenuPart: NSObject, PartHost {
 
     @objc private func press(_ button: NSStatusBarButton) {
         guard let name = button.identifier?.rawValue, let gadget = Gadget(rawValue: name), let window = button.window else { return }
-        CardPopup.shared.toggle(gadget, at: window.convertToScreen(button.convert(button.bounds, to: nil)), above: false)
+        CardPopup.shared.toggle(gadget, at: window.convertToScreen(button.convert(button.bounds, to: nil)), above: false, place: .menuBar)
     }
 
     // MARK: Drawing

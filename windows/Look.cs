@@ -14,7 +14,47 @@ using System.Windows.Media.Effects;
 namespace Gimbal {
     /// <summary>Colors, letters and the small controls that everything is made of.</summary>
     static class Look {
-        public static readonly Color Ink = Hex("0E0B0A"), Panel = Hex("181211"), Raised = Hex("221917"), Sand = Hex("F3E9E1"), Muted = Hex("A08F85"), Dot = Hex("4A3A34");
+        public static Color Ink = Hex("0E0B0A"), Panel = Hex("181211"), Raised = Hex("221917"), Sand = Hex("F3E9E1"), Muted = Hex("A08F85"), Dot = Hex("4A3A34");
+        /// <summary>A thin layer on glass: white on dark, dark on light.</summary>
+        public static Color Veil = Colors.White;
+        public static bool Light;
+        /// <summary>Letters on a red button.</summary>
+        public static Color OnHot => Light ? Hex("FFFFFF") : Hex("0E0B0A");
+        static ResourceDictionary styles;
+        static string dressed = "";
+
+        public static bool SystemLight() {
+            try { return (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) as int? ?? 1) != 0; } catch { return false; }
+        }
+
+        /// <summary>How light a color looks, from 0 to 1.</summary>
+        public static double Bright(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+
+        static void Dress(Config c) {
+            var own = Hex(c.SkinHex);
+            Light = c.Skin == "light" || c.Skin == "system" && SystemLight() || c.Skin == "color" && Bright(own) > 0.55;
+            string[] set = Light ? new[] { "FBF6F2", "F3EAE3", "E9DCD2", "2A1D18", "77645A", "D2BFB3" } : new[] { "0E0B0A", "181211", "221917", "F3E9E1", "A08F85", "4A3A34" };
+            Ink = Hex(set[0]); Panel = Hex(set[1]); Raised = Hex(set[2]); Sand = Hex(set[3]); Muted = Hex(set[4]); Dot = Hex(set[5]);
+            Veil = Light ? Hex("2A1D18") : Colors.White;
+            if (c.Skin == "color") {
+                Ink = own;
+                Panel = Mix(own, Veil, 0.05);
+                Raised = Mix(own, Veil, 0.12);
+                Muted = Mix(own, Sand, 0.68);
+                Dot = Mix(own, Sand, 0.26);
+            }
+            var app = Application.Current;
+            var key = string.Join("", new[] { Ink, Raised, Sand, Muted, Veil });
+            if (app == null || styles != null && key == dressed) return;
+            dressed = key;
+            // The controls have their colors written in their styles, so those are made again with the new ones.
+            string Of(Color x) => x.ToString().Substring(3);
+            var text = System.Text.RegularExpressions.Regex.Replace(Styles, "#([0-9A-F]{2})FFFFFF", "#${1}" + Of(Veil)).Replace("F3E9E1", Of(Sand)).Replace("A08F85", Of(Muted)).Replace("221917", Of(Raised)).Replace("7A6C64", Of(Muted));
+            var made = (ResourceDictionary)XamlReader.Parse(text);
+            if (styles != null) app.Resources.MergedDictionaries.Remove(styles);
+            app.Resources.MergedDictionaries.Add(made);
+            styles = made;
+        }
         public static readonly Dictionary<string, (string, string)> Themes = new Dictionary<string, (string, string)> {
             ["ember"] = ("E5402B", "D98A5B"), ["copper"] = ("D98A5B", "9C5535"), ["polar"] = ("7CC4F2", "4668C9"),
             ["lime"] = ("BFE070", "5F9440"), ["violet"] = ("B79BF5", "6A4CC4"), ["graphite"] = ("E4DFD9", "8A847E"),
@@ -43,6 +83,7 @@ namespace Gimbal {
         public static Color Meter(double t) => Mix(Warm, Hot, t);
 
         public static void Use(Config c) {
+            Dress(c);
             var pair = Themes.TryGetValue(c.Theme ?? "", out var p) ? p : (c.CustomHex, null);
             Hot = Hex(pair.Item1);
             Warm = pair.Item2 == null ? Mix(Hot, Dot, 0.45) : Hex(pair.Item2);
@@ -54,7 +95,6 @@ namespace Gimbal {
         }
 
         public static void Start(Application app) {
-            app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Styles));
             Use(Store.Now);
         }
 
@@ -114,8 +154,8 @@ namespace Gimbal {
 
         public static Button Push(string text, Action press, bool strong = false, string glyph = null) {
             var line = Line(7);
-            if (glyph != null) line.Children.Add(Glyph(glyph, 12, strong ? Ink : Sand));
-            var words = Text(text, 12.5, true, strong ? Ink : Sand);
+            if (glyph != null) line.Children.Add(Glyph(glyph, 12, strong ? OnHot : Sand));
+            var words = Text(text, 12.5, true, strong ? OnHot : Sand);
             if (glyph != null) words.Margin = new Thickness(7, 0, 0, 0);
             line.Children.Add(words);
             var b = new Button { Content = line, Style = (Style)Application.Current.FindResource(strong ? "Strong" : "Pill") };
@@ -175,7 +215,7 @@ namespace Gimbal {
 
         /// <summary>A dark plate with a soft edge, for settings.</summary>
         public static Border Plate(UIElement child, double pad = 18) => new Border {
-            Child = child, Padding = new Thickness(pad), CornerRadius = new CornerRadius(16), Background = B(Raised, 0.72), BorderBrush = B(Colors.White, 0.07), BorderThickness = new Thickness(1),
+            Child = child, Padding = new Thickness(pad), CornerRadius = new CornerRadius(16), Background = B(Raised, 0.72), BorderBrush = B(Veil, 0.07), BorderThickness = new Thickness(1),
         };
 
         /// <summary>Cards beside each other that share the width, as many as fit.</summary>

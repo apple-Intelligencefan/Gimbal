@@ -80,6 +80,7 @@ namespace Gimbal {
             Sync();
             tray = new Forms.NotifyIcon { Text = "Gimbal", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName) };
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowLauncher(); };
+            tray.BalloonTipClicked += (s, e) => ShowLauncher(told);
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Open Gimbal", null, (s, e) => ShowLauncher());
             menu.Items.Add("Look For Updates", null, (s, e) => Updater.Look(true));
@@ -87,6 +88,8 @@ namespace Gimbal {
             menu.Items.Add("Quit", null, (s, e) => Quit());
             tray.ContextMenuStrip = menu;
             if (show || !Store.Now.Welcomed) ShowLauncher();
+            Ui.After(3, WhatsNew.Tell);
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General && Store.Now.Skin == "system") Ui.Do(() => Store.Save()); };
             Ui.After(40, () => Updater.Look(false));
             updates = Ui.Every(6 * 3600, () => Updater.Look(false));
             Ui.After(12, Trim);
@@ -132,7 +135,9 @@ namespace Gimbal {
             Native.UnregisterHotKey(keys.Handle, id);
         }
 
-        public static void Tell(string title, string text) => tray?.ShowBalloonTip(6000, title, text, Forms.ToolTipIcon.None);
+        static string told;
+        /// <summary>A notification of Windows itself. A click opens the page that belongs to it.</summary>
+        public static void Tell(string title, string text, string page = null) { told = page; tray?.ShowBalloonTip(6000, title, text, Forms.ToolTipIcon.None); }
 
         public static void Quit() {
             foreach (var p in running.Values.ToList()) try { p.Stop(); } catch (Exception e) { Log.Say(e.ToString()); }

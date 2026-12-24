@@ -15,7 +15,7 @@ struct PaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             PathBar(pane: pane).padding(.horizontal, 12).padding(.vertical, 9)
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(Ink.veil.opacity(0.08)).frame(height: 1)
             if let trouble = pane.trouble {
                 note("lock.fill", "This folder does not open", trouble)
             } else if pane.items.isEmpty && !pane.searching {
@@ -23,7 +23,7 @@ struct PaneView: View {
             } else {
                 list
             }
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(Ink.veil.opacity(0.08)).frame(height: 1)
             foot
         }
         .glass(round: 18, inside: true)

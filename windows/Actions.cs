@@ -87,6 +87,7 @@ namespace Gimbal {
             var i = Of(a.Kind);
             try {
                 if (i.Seconds != 0) { Music.Skip(i.Seconds); return; }
+                if (i.Id == "playPause" || i.Id == "nextTrack" || i.Id == "previousTrack") { Music.Do(i.Combo); return; }
                 if (i.Combo != null) { Keys.Press(i.Combo); return; }
                 switch (i.Id) {
                     case "brighter": Light.Step(0.1); break;

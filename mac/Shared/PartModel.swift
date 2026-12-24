@@ -2,7 +2,7 @@ import Foundation
 
 /// The apps inside Gimbal. Each one has its own main switch, and costs nothing while it is off.
 enum Part: String, Codable, CaseIterable, Identifiable {
-    case trackpad, dock, island, widgets, menuBar, windows, clipboard, wallpapers, files, cargo
+    case trackpad, dock, island, widgets, menuBar, windows, clipboard, wallpapers, files, cargo, colors
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum Part: String, Codable, CaseIterable, Identifiable {
         case .wallpapers: return ("Wallpapers", "photo.fill", "150 wallpapers that Gimbal draws itself, sharp on every display.")
         case .files: return ("Files", "folder.fill", "A fast file browser with two panes, real folder sizes and a command list.")
         case .cargo: return ("Cargo", "shippingbox.fill", "Says what every file is for, cleans up fast, and packs Claude's things and yours for a new Mac.")
+        case .colors: return ("Color Scan", "camera.filters", "Hold something up to the camera. Its color flows over your whole screen, and its code is copied.")
         }
     }
 
@@ -277,6 +278,13 @@ struct WidgetSettings: Codable, Equatable {
 }
 
 extension WidgetSettings {
+    /// Where a widget ends up when you let go of it: on the grid and never off the screen.
+    /// The grid fits two small widgets next to each other under a wide one.
+    static func settled(_ x: Double, _ y: Double, _ size: GadgetSize, snap: Bool, width: Double, height: Double, bar: Double) -> (x: Double, y: Double) {
+        let left = snap ? ((x - 28) / 20).rounded() * 20 + 28 : x, top = snap ? ((y - 52) / 20).rounded() * 20 + 52 : y
+        return (min(max(8, left), max(8, width - size.width - 8)), min(max(bar + 8, top), max(bar + 8, height - size.height - 8)))
+    }
+
     /// The first place where a new widget does not cover another one. Counts from the top left, column by column.
     func freeSpot(_ size: GadgetSize, width: Double, height: Double) -> (x: Double, y: Double) {
         var x = 28.0
@@ -498,6 +506,7 @@ struct PartSettings: Codable, Equatable {
     var wallpapers = WallpaperSettings()
     var files = FileSettings()
     var cargo = CargoSettings()
+    var colors = ScanSettings()
 }
 
 extension Config {
@@ -513,6 +522,7 @@ extension Config {
         case .wallpapers: return parts.wallpapers.on
         case .files: return parts.files.on
         case .cargo: return parts.cargo.on
+        case .colors: return parts.colors.on
         }
     }
 
@@ -528,6 +538,7 @@ extension Config {
         case .wallpapers: parts.wallpapers.on = on
         case .files: parts.files.on = on
         case .cargo: parts.cargo.on = on
+        case .colors: parts.colors.on = on
         }
     }
 

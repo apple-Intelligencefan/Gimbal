@@ -14,7 +14,6 @@ final class CargoDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation
         window.title = "Gimbal Cargo"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.appearance = NSAppearance(named: .darkAqua)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.minSize = NSSize(width: 940, height: 580)

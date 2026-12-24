@@ -98,7 +98,7 @@ final class SliderDriver {
         case .tabs: Synth.press(up ? "ctrl+tab" : "ctrl+shift+tab")
         case .desktops: Synth.press(up ? "ctrl+right" : "ctrl+left")
         case .undo: Synth.press(up ? "shift+cmd+z" : "cmd+z")
-        case .seek: Media.skip(up ? 5 : -5)
+        case .seek: Media.skip(up ? 5 : -5, Actions.player)
         case .custom: Actions.run(up ? slot.up : slot.down)
         case .off, .scroll: break
         }

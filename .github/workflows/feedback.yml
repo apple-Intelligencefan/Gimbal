@@ -1,0 +1,40 @@
+name: Feedback
+
+# Every issue also becomes a file in the feedback folder on the feedback branch, so it can all be read in one place.
+on:
+  issues:
+    types: [opened, edited, deleted]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: feedback
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feedback
+      # What people write only ever comes in as data. It is never part of a command.
+      - name: Write it down
+        env:
+          DID: ${{ github.event.action }}
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          TEXT: ${{ github.event.issue.body }}
+          FROM: ${{ github.event.issue.user.login }}
+          DAY: ${{ github.event.issue.created_at }}
+          LINK: ${{ github.event.issue.html_url }}
+        run: python3 keep.py
+      - name: Save
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A feedback
+          git diff --cached --quiet || { git commit -q -m "Feedback $NUMBER"; git push -q origin feedback; }

@@ -18,7 +18,7 @@ namespace Gimbal {
         readonly Border page = new Border();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 26, 28, 28) };
         string now = "apps", drawn = "";
-        string PageKey => now + Store.Now.Theme + Store.Now.CustomHex + string.Join(",", Store.Now.Added);
+        string PageKey => now + Store.Now.LookKey() + string.Join(",", Store.Now.Added);
 
         public Launcher() {
             Title = "Gimbal";
@@ -32,7 +32,7 @@ namespace Gimbal {
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(214) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
-            var left = new Border { Background = Look.B(Look.Panel, 0.86), BorderBrush = Look.B(Colors.White, 0.07), BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(12, 20, 12, 12), Child = new ScrollViewer { Content = side, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden } };
+            var left = new Border { Background = Look.B(Look.Panel, 0.86), BorderBrush = Look.B(Look.Veil, 0.07), BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(12, 20, 12, 12), Child = new ScrollViewer { Content = side, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden } };
             Grid.SetColumn(scroll, 1);
             scroll.Content = page;
             g.Children.Add(left);
@@ -60,6 +60,8 @@ namespace Gimbal {
                 case "look": p = LookPage(); break;
                 case "test": p = TestPage(); break;
                 case "about": p = AboutPage(); break;
+                case "news": p = NewsPage(); break;
+                case "feedback": p = FeedbackPage(); break;
                 default: p = AppPage(PartInfo.Of(now)); break;
             }
             p.MaxWidth = 860;
@@ -75,10 +77,10 @@ namespace Gimbal {
             side.Children.Add(Look.At(name, 6, 0, 0, 14));
             void Row(string id, string title, string glyph, bool? lit = null) {
                 var on = now == id;
-                var icon = Look.Glyph(glyph, 14, on ? Look.Ink : Look.Hot);
+                var icon = Look.Glyph(glyph, 14, on ? Look.OnHot : Look.Hot);
                 icon.Width = 24;
-                UIElement dot = lit == null ? null : new Ellipse { Width = 7, Height = 7, Fill = lit.Value ? Look.B(on ? Look.Ink : Look.Hot) : Look.B(Colors.White, 0.16), VerticalAlignment = VerticalAlignment.Center };
-                var b = new Button { Style = (Style)Application.Current.FindResource("Side"), Content = Look.Ends(Look.Line(7, icon, Look.Text(title, 13, true, on ? Look.Ink : Look.Sand)), dot), Background = on ? Look.B(Look.Hot) : Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 2) };
+                UIElement dot = lit == null ? null : new Ellipse { Width = 7, Height = 7, Fill = lit.Value ? Look.B(on ? Look.OnHot : Look.Hot) : Look.B(Look.Veil, 0.16), VerticalAlignment = VerticalAlignment.Center };
+                var b = new Button { Style = (Style)Application.Current.FindResource("Side"), Content = Look.Ends(Look.Line(7, icon, Look.Text(title, 13, true, on ? Look.OnHot : Look.Sand)), dot), Background = on ? Look.B(Look.Hot) : Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 2) };
                 System.Windows.Automation.AutomationProperties.SetName(b, title);
                 b.Click += (s, e) => Open(id);
                 side.Children.Add(b);
@@ -88,6 +90,8 @@ namespace Gimbal {
             foreach (var p in PartInfo.All.Where(p => Store.Now.Added.Contains(p.Id))) Row(p.Id, p.Title, p.Glyph, Store.Now.IsOn(p.Id));
             side.Children.Add(Look.At(Look.Quiet("Gimbal", 11), 8, 12, 0, 5));
             Row("look", "Look", "\uE790");
+            Row("news", "What's New", "\uE789", WhatsNew.Unseen ? true : (bool?)null);
+            Row("feedback", "Feedback", "\uE939");
             Row("test", "Test", "\uE9D5");
             Row("about", "About", "\uE946");
         }
@@ -113,7 +117,7 @@ namespace Gimbal {
             foreach (var p in PartInfo.All) {
                 var id = p.Id;
                 var added = Store.Now.Added.Contains(id);
-                var icon = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(13), HorizontalAlignment = HorizontalAlignment.Left, Background = added ? Look.B(Look.Hot) : Look.B(Look.Raised), Child = Look.Glyph(p.Glyph, 20, added ? Look.Ink : Look.Warm) };
+                var icon = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(13), HorizontalAlignment = HorizontalAlignment.Left, Background = added ? Look.B(Look.Hot) : Look.B(Look.Raised), Child = Look.Glyph(p.Glyph, 20, added ? Look.OnHot : Look.Warm) };
                 ((FrameworkElement)icon.Child).HorizontalAlignment = HorizontalAlignment.Center;
                 ((FrameworkElement)icon.Child).VerticalAlignment = VerticalAlignment.Center;
                 var line = Look.Quiet(p.Line, 12);
@@ -123,6 +127,12 @@ namespace Gimbal {
                 var card = Look.Plate(Look.Column(9, icon, Look.Text(p.Title, 16, true), line, press));
                 card.Margin = new Thickness(7);
                 grid.Children.Add(card);
+            }
+            if (WhatsNew.Unseen) {
+                // On top of the first page after an update. It covers nothing, and one click puts it away.
+                var got = Look.Push("Got It", () => { WhatsNew.Saw(); Open("apps"); }, true);
+                return Page("Apps", "Add an app and it gets its own tab. What you do not add uses nothing.",
+                    Look.Plate(Look.Column(14, Look.Ends(Look.Text("New In " + About.Version, 16, true).Middle(), got), WhatsNew.List())), grid);
             }
             return Page("Apps", "Add an app and it gets its own tab. What you do not add uses nothing.", grid);
         }
@@ -190,6 +200,10 @@ namespace Gimbal {
                 shapes.Add(Look.Row(shape.Name, shape.Samples.Count == 1 ? "One drawing" : shape.Samples.Count + " drawings", Look.Line(8, new ShapeView(shape) { Width = 44, Height = 34 }, ActionPick(shape.Name, shape.Action, 172), Look.Switch(shape.Name, shape.On, v => Do(() => shape.On = v)), away)));
             }
             shapes.Add(new DrawBox(s, Draw));
+            shapes.Add(Look.SwitchRow("Run On Release", "A drawing waits until you let go of the key. Tap once to take it back.", s.OnRelease, v => Do(() => s.OnRelease = v)));
+            shapes.Add(Look.SwitchRow("Closest Drawing Wins", "Off does nothing when a drawing is not clear.", s.Closest, v => Do(() => s.Closest = v)));
+            shapes.Add(Look.SwitchRow("Turn Into The Clean Drawing", "Off keeps the line you drew yourself.", s.Clean, v => Do(() => s.Clean = v)));
+            yield return Ready(s);
             yield return Look.Section("Shapes You Draw", shapes.ToArray());
             yield return Look.Section("On Your Screen",
                 Look.SwitchRow("Show The Pad", "A small picture of the pad while you hold the key.", s.Display, v => Do(() => s.Display = v)),
@@ -198,6 +212,47 @@ namespace Gimbal {
                 Look.Row("Place", "Where the pad shows up.", Look.Pick("Place", new[] { ("bottom", "Bottom"), ("center", "Center"), ("top", "Top"), ("pointer", "At The Pointer") }, s.Place, v => Do(() => s.Place = v))),
                 Look.SliderRow("Size", "", s.Scale, 0.7, 1.6, v => Math.Round(v * 100) + "%", v => Do(() => s.Scale = v)));
             yield return ListOf("Quiet In These Apps", "In these the key does nothing special, for example in a game.", s.QuietApps, "App Name");
+        }
+
+        /// <summary>Letters and figures to pick from, with an app that starts with that letter.</summary>
+        FrameworkElement Ready(PadSettings s) {
+            var action = new PadAction("open");
+            string chosen = null;
+            var below = new Border { Margin = new Thickness(0, 10, 0, 0), Child = Look.Quiet("Click a drawing, and say what it opens.", 12) };
+            var tiles = new WrapPanel();
+            Button last = null;
+            foreach (var one in Library.All) {
+                var name = one.name;
+                var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), Padding = new Thickness(6), Width = 66, Content = Look.Column(3, new ShapeView(Library.Shape(name, null)) { Width = 44, Height = 38 }, new TextBlock { Text = name, FontSize = 10.5, Foreground = Look.B(Look.Muted), HorizontalAlignment = HorizontalAlignment.Center }) };
+                System.Windows.Automation.AutomationProperties.SetName(b, name);
+                b.Click += (o, e) => {
+                    if (last != null) last.Background = Brushes.Transparent;
+                    last = b;
+                    b.Background = Look.B(Look.Hot, 0.25);
+                    chosen = name;
+                    var apps = name.Length == 1 ? StartApps.With(name) : new List<string>();
+                    action = new PadAction("open", apps.FirstOrDefault() ?? "");
+                    var add = Look.Push("Add " + name, () => {
+                        if (action.Empty || action.Kind == "open" && action.Value.Trim() == "") return;
+                        var shape = Library.Shape(name, action);
+                        // Two drawings that look the same would get in each other's way, so the older one rests.
+                        var twin = Recognizer.Clash(Recognizer.Unpack(shape.Samples[0]), s.Drawn.Where(x => x.On));
+                        if (twin != null) twin.On = false;
+                        s.Drawn.Add(shape);
+                        Store.Save();
+                        Draw();
+                    }, true);
+                    FrameworkElement pick = null;
+                    if (apps.Count > 0) pick = Look.Pick("Apps With " + name, apps.Select(p => (p, System.IO.Path.GetFileNameWithoutExtension(p))), apps[0], p => { action.Kind = "open"; action.Value = p; below.Child = null; Show_(); }, 190);
+                    void Show_() {
+                        foreach (var x in new FrameworkElement[] { pick, add }) (x?.Parent as Panel)?.Children.Remove(x);
+                        below.Child = Look.Line(8, pick, ActionPick("What " + name + " Does", action, 210), add);
+                    }
+                    Show_();
+                };
+                tiles.Children.Add(b);
+            }
+            return Look.Section("Ready-Made Drawings", tiles, below);
         }
 
         FrameworkElement ListOf(string title, string line, List<string> list, string hint) {
@@ -245,7 +300,7 @@ namespace Gimbal {
                 Button b = null;
                 b = Look.Push(g.Title, () => { if (!chosen.Remove(g.Id)) chosen.Add(g.Id); Paint(); Store.Save(); }, false, g.Glyph);
                 b.Margin = new Thickness(0, 0, 7, 7);
-                void Paint() { b.Background = chosen.Contains(g.Id) ? Look.B(Look.Hot, 0.85) : Look.B(Colors.White, 0.08); }
+                void Paint() { b.Background = chosen.Contains(g.Id) ? Look.B(Look.Hot, 0.85) : Look.B(Look.Veil, 0.08); }
                 Paint();
                 wrap.Children.Add(b);
             }
@@ -265,7 +320,7 @@ namespace Gimbal {
         }
 
         IEnumerable<UIElement> WidgetPages() {
-            yield return Look.Plate(Look.Quiet("Drag a widget on your desktop to move it. Right-click it for another size or to remove it.", 13));
+            yield return Look.Section("Your Desktop", new DesktopMap());
             foreach (var group in Gadget.All.GroupBy(g => g.Group)) {
                 var wrap = new Look.Tiles(180) { Margin = new Thickness(0, 0, -10, -10) };
                 foreach (var one in group) {
@@ -274,7 +329,7 @@ namespace Gimbal {
                     add.HorizontalAlignment = HorizontalAlignment.Left;
                     var line = Look.Quiet(g.Line, 11.5);
                     line.Height = 34;
-                    var card = new Border { Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(13), CornerRadius = new CornerRadius(14), Background = Look.B(Colors.White, 0.05), Child = Look.Column(7, Look.Line(8, Look.Glyph(g.Glyph, 15, Look.Hot), Look.Text(g.Title, 13, true)), line, add) };
+                    var card = new Border { Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(13), CornerRadius = new CornerRadius(14), Background = Look.B(Look.Veil, 0.05), Child = Look.Column(7, Look.Line(8, Look.Glyph(g.Glyph, 15, Look.Hot), Look.Text(g.Title, 13, true)), line, add) };
                     wrap.Children.Add(card);
                 }
                 yield return Look.Section(group.Key, wrap);
@@ -358,7 +413,36 @@ namespace Gimbal {
             }
             return Page("Look", "One color and one kind of glass for everything.",
                 Look.Section("Color", row, Look.Row("Your Own Color", "Six letters and numbers, such as E5402B.", Look.Field("Your Own Color", c.CustomHex, t => { t = t.Trim().TrimStart('#'); if (t.Length == 6 && t.All(Uri.IsHexDigit)) Do(() => { c.CustomHex = t.ToUpperInvariant(); c.Theme = "custom"; }); }, 110))),
+                Look.Section("Light Or Dark",
+                    Look.Row("Gimbal Is", "Like Windows changes together with your PC.", Look.Pick("Light Or Dark", new[] { ("dark", "Dark"), ("light", "Light"), ("system", "Like Windows"), ("color", "A Color") }, c.Skin, v => Do(() => c.Skin = v))),
+                    Look.Row("That Color", "Six letters and numbers, such as 143B4A.", Look.Field("That Color", c.SkinHex, t => { t = t.Trim().TrimStart('#'); if (t.Length == 6 && t.All(Uri.IsHexDigit)) Do(() => { c.SkinHex = t.ToUpperInvariant(); c.Skin = "color"; }); }, 110))),
+                Look.Section("Music App", Look.Row("Play, Next And Skip Are For", "Whatever Plays follows the app that makes sound.", Look.Pick("Music App", Music.Players.Select(p => (p.id, p.title)), c.Player, v => Do(() => c.Player = v)))),
                 Look.Section("Glass", Look.SliderRow("Darkness", "Lower lets more of your screen through.", c.Glass, 0.4, 1, v => Math.Round(v * 100) + "%", v => Do(() => c.Glass = v)), Look.SwitchRow("Dots", "The floor of dots behind everything.", c.Dots, v => Do(() => c.Dots = v)), Look.SwitchRow("Animations", "Everything glides instead of jumping.", c.Motion, v => Do(() => c.Motion = v))));
+        }
+
+        FrameworkElement NewsPage() {
+            if (WhatsNew.Unseen) Ui.After(0.1, WhatsNew.Saw);
+            return Page("What's New", "Everything that changed, version by version.", WhatsNew.All.Select((r, i) => (UIElement)Look.Section("Version " + r.version + ", " + r.day, WhatsNew.List(i))).ToArray());
+        }
+
+        FrameworkElement FeedbackPage() {
+            string kind = "Idea", title = "";
+            var details = true;
+            var text = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 150, VerticalContentAlignment = VerticalAlignment.Top, Tag = "Tell More" };
+            System.Windows.Automation.AutomationProperties.SetName(text, "Tell More");
+            var said = Look.Quiet("", 12);
+            var send = Look.Push("Send On GitHub", () => {
+                if (title.Trim() == "") { said.Text = "Write a few words at the top first."; return; }
+                Actions.Open(Feedback.Link(kind, title.Trim(), text.Text, details ? Feedback.Details : ""));
+                said.Text = "One more click on the page that opened.";
+            }, true);
+            return Page("Feedback", "An idea, a problem, or something you like. The maker of Gimbal reads all of it.",
+                Look.Section("Your Words",
+                    Look.Line(10, Look.Pick("Kind", new[] { ("Idea", "Idea"), ("Problem", "Problem"), ("Compliment", "Compliment") }, kind, v => kind = v, 140), Look.Field("In A Few Words", "", t => title = t, 360, "In A Few Words")),
+                    Look.At(text, 0, 12, 0, 6),
+                    Look.SwitchRow("Add My Version", Feedback.Details, true, v => details = v)),
+                Look.Line(10, send, Look.Push("Read All Feedback", () => Actions.Open(Feedback.Folder)), said.Middle()),
+                Look.Quiet("A page on GitHub opens with your words in it. You need a free GitHub account, and nothing is sent before you press Create there. Everyone can read it, so leave out private things.", 12));
         }
 
         FrameworkElement TestPage() {
@@ -387,6 +471,7 @@ namespace Gimbal {
             return Page("About", "", Look.Plate(me),
                 Look.Section("Updates",
                     Look.SwitchRow("Update By Itself", "Gimbal gets a new version from GitHub and checks that it arrived whole.", c.AutoUpdate, v => Do(() => c.AutoUpdate = v)),
+                    Look.SwitchRow("Update Notifications", "Tells you when a new version is on its way, and when it is there.", c.UpdateNotes, v => Do(() => c.UpdateNotes = v)),
                     Look.Row("Check Now", "", Look.Line(10, said, Look.Push("Look For Updates", () => Updater.Look(true))))),
                 Look.Section("Gimbal",
                     Look.SwitchRow("Start With Windows", "Without opening this window.", c.StartWithWindows, v => { Do(() => c.StartWithWindows = v); Setup.StartWithWindows(v); }),

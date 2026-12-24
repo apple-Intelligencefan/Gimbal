@@ -171,7 +171,30 @@ namespace Gimbal {
 
         static GlobalSystemMediaTransportControlsSession Session() {
             if (manager == null) manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-            return manager.GetCurrentSession();
+            // With an app of your choice, another one that plays is left alone.
+            var want = Store.Now.Player;
+            if (want == "auto") return manager.GetCurrentSession();
+            return manager.GetSessions().FirstOrDefault(s => Mine(want, s.SourceAppUserModelId));
+        }
+
+        public static readonly (string id, string title, string start)[] Players = {
+            ("auto", "Whatever Plays", ""), ("spotify", "Spotify", "spotify:"), ("applemusic", "Apple Music", "musics:"), ("vlc", "VLC", "vlc"), ("chrome", "Chrome", "chrome"), ("msedge", "Edge", "msedge"),
+        };
+
+        public static bool Mine(string want, string id) => (id ?? "").Replace(" ", "").IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>play, next or previous, for the app you chose. It opens when it is not there yet.</summary>
+        public static void Do(string what) {
+            var want = Store.Now.Player;
+            if (want == "auto") { Keys.Press(what); return; }
+            Task.Run(() => {
+                try {
+                    var s = Session();
+                    if (s == null) { if (what == "play") Ui.Do(() => Actions.Open(Players.FirstOrDefault(p => p.id == want).start)); return; }
+                    Wait(what == "play" ? s.TryTogglePlayPauseAsync() : what == "next" ? s.TrySkipNextAsync() : s.TrySkipPreviousAsync());
+                } catch (Exception e) { Log.Say("Music: " + e.Message); }
+                Look();
+            });
         }
 
         /// <summary>Asks Windows what plays. Runs beside the window thread and tells it only when something changed.</summary>
@@ -240,6 +263,8 @@ namespace Gimbal {
                     var done = false;
                     try {
                         var s = Session();
+                        // The arrow keys would go to whatever is in front, and not to the app you chose.
+                        if (s == null && Store.Now.Player != "auto") done = true;
                         if (s != null && s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled) {
                             var line = s.GetTimelineProperties();
                             var playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -269,7 +294,7 @@ namespace Gimbal {
             Look();
         });
 
-        public static void Press(string key) { Keys.Press(key); Ui.After(0.35, Look); }
+        public static void Press(string key) { Do(key); Ui.After(0.35, Look); }
 
         public static void Pretend(Track t) { Playing = t; Changed?.Invoke(); }
     }

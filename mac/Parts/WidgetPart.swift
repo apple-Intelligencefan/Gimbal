@@ -49,7 +49,7 @@ final class WidgetPart: NSObject, PartHost, NSWindowDelegate {
     }
 
     private func make(_ item: PlacedGadget) -> (panel: GlassPanel, state: WidgetState) {
-        let panel = GlassPanel(level: WidgetPart.level, takesKeys: true)
+        let panel = GlassPanel(level: WidgetPart.level, takesKeys: true, place: .widgets)
         let state = WidgetState(item)
         panel.show(WidgetView(state: state))
         panel.identifier = NSUserInterfaceItemIdentifier(item.id)
@@ -95,12 +95,11 @@ final class WidgetPart: NSObject, PartHost, NSWindowDelegate {
         var x = made.panel.frame.minX - screen.frame.minX + m
         var y = screen.frame.maxY - made.panel.frame.maxY + m
         if Stage.shared.config.parts.widgets.snap {
-            // The grid fits two small widgets next to each other under a wide one.
-            x = ((x - 28) / 20).rounded() * 20 + 28
-            y = ((y - 52) / 20).rounded() * 20 + 52
-            let size = made.state.item.size
-            x = min(max(8, x), screen.frame.width - CGFloat(size.width) - 8)
-            y = min(max(screen.frame.maxY - screen.visibleFrame.maxY + 8, y), screen.frame.height - CGFloat(size.height) - 8)
+            let spot = WidgetSettings.settled(
+                Double(x), Double(y), made.state.item.size, snap: true, width: Double(screen.frame.width), height: Double(screen.frame.height),
+                bar: Double(screen.frame.maxY - screen.visibleFrame.maxY))
+            x = CGFloat(spot.x)
+            y = CGFloat(spot.y)
         }
         Stage.shared.change { config in
             guard let i = config.parts.widgets.items.firstIndex(where: { $0.id == id }) else { return }
@@ -122,7 +121,7 @@ struct WidgetView: View {
 
     var body: some View {
         let size = state.item.size
-        GadgetCard(gadget: state.item.gadget, size: size)
+        GadgetCard(gadget: state.item.gadget, size: size).id(state.item.gadget)
             .environment(\.shown, state.shown)
             .frame(width: CGFloat(size.width), height: CGFloat(size.height))
             .clipShape(RoundedRectangle(cornerRadius: 26 * theme.glass.round, style: .continuous))

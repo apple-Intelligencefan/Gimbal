@@ -15,7 +15,6 @@ final class FilesDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation
         window.title = "Gimbal Files"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.appearance = NSAppearance(named: .darkAqua)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.minSize = NSSize(width: 820, height: 480)

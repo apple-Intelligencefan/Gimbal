@@ -40,13 +40,13 @@ struct SoftButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12.5, weight: .semibold))
-            .foregroundColor(strong ? Ink.back : Ink.sand)
+            .foregroundColor(strong && enabled ? Ink.back : Ink.sand)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Capsule(style: .circular).fill(strong ? color : Ink.raised))
-            .overlay(Capsule(style: .circular).strokeBorder(color.opacity(strong ? 0 : 0.35), lineWidth: 1))
+            .background(Capsule(style: .circular).fill(strong && enabled ? color : Ink.raised))
+            .overlay(Capsule(style: .circular).strokeBorder(color.opacity(strong && enabled ? 0 : 0.35), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(enabled ? 1 : 0.4)
+            .opacity(enabled ? 1 : 0.55)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
             .contentShape(Capsule(style: .circular))
     }
@@ -218,6 +218,17 @@ struct ActionPicker: View {
             TextField("Search Actions", text: $search).textFieldStyle(.roundedBorder).padding(12)
             if action.kind.needsValue {
                 ValueEditor(action: $action, open: $open).padding(.horizontal, 12).padding(.bottom, 12)
+            } else if action.kind.isPlayer {
+                HStack {
+                    Text("Which App").font(.system(size: 12)).foregroundColor(Ink.muted)
+                    Spacer()
+                    Picker("Which App", selection: $action.value) {
+                        Text("Same As The Trackpad").tag("")
+                        ForEach(PlayerChoice.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                .padding(.horizontal, 12).padding(.bottom, 12)
             }
             Divider()
             ScrollView {
@@ -231,7 +242,7 @@ struct ActionPicker: View {
         }
         .frame(width: 310, height: 420)
         .background(Ink.panel)
-        .preferredColorScheme(.dark)
+        .dressed(.settings)
     }
 
     @ViewBuilder private func section(_ group: ActionGroup) -> some View {
@@ -247,7 +258,7 @@ struct ActionPicker: View {
         let chosen = action.kind == kind
         return Button {
             if action.kind != kind { action = PadAction(kind) }
-            if !kind.needsValue { open = false }
+            if !kind.needsValue && !kind.isPlayer { open = false }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: kind.symbol).frame(width: 20).foregroundColor(chosen ? Ink.back : model.hot)

@@ -65,7 +65,6 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate {
         window.title = "Gimbal"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = Palette.ink
         window.minSize = NSSize(width: 1000, height: 620)
         window.isReleasedWhenClosed = false

@@ -238,7 +238,7 @@ namespace Gimbal {
             for (var i = 0; i < 7; i++) Put(Mid(Look.Text("MTWTFSS".Substring(i, 1), size, false, Look.Muted)), 0, i);
             for (var d = 1; d <= days; d++) {
                 var today = d == now.Day;
-                var t = Mid(Look.Text(d.ToString(), size, true, today ? Look.Ink : Look.Sand));
+                var t = Mid(Look.Text(d.ToString(), size, true, today ? Look.OnHot : Look.Sand));
                 if (today) Put(Mid(new Ellipse { Width = size * 1.9, Height = size * 1.9, Fill = Look.B(Look.Hot) }), 1 + (skip + d - 1) / 7, (skip + d - 1) % 7);
                 Put(t, 1 + (skip + d - 1) / 7, (skip + d - 1) % 7);
             }
@@ -565,7 +565,7 @@ namespace Gimbal {
             }) { Height = 14, Cursor = Cursors.Hand, ToolTip = "Click To Go There" };
             line.MouseLeftButtonDown += (s, e) => { e.Handled = true; Music.GoTo(e.GetPosition(line).X / Math.Max(1, line.ActualWidth)); };
             cover = new Image { Width = 54, Height = 54, Stretch = Stretch.UniformToFill };
-            var art = new Border { Width = 54, Height = 54, CornerRadius = new CornerRadius(10), Background = Look.B(Colors.White, 0.08), Child = cover, Clip = new RectangleGeometry(new Rect(0, 0, 54, 54), 10, 10) };
+            var art = new Border { Width = 54, Height = 54, CornerRadius = new CornerRadius(10), Background = Look.B(Look.Veil, 0.08), Child = cover, Clip = new RectangleGeometry(new Rect(0, 0, 54, 54), 10, 10) };
             play = Look.Round("\uE768", "Play Or Pause", () => Music.Press("play"), Small ? 28 : 36, 14);
             var skip = Choose.SkipSeconds;
             var keys = Small

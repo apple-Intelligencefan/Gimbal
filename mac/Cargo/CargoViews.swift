@@ -26,7 +26,7 @@ struct CargoRoot: View {
         .overlay(alignment: .bottom) { sign }
         .animation(theme.quick, value: model.room)
         .animation(theme.spring, value: model.review)
-        .preferredColorScheme(.dark)
+        .dressed(.cargo)
         .tint(theme.hot)
         .ignoresSafeArea()
     }
@@ -35,7 +35,7 @@ struct CargoRoot: View {
         GeometryReader { box in
             ZStack {
                 BlurBack(material: .underWindowBackground)
-                Ink.back.opacity(0.74)
+                (theme.skin(.cargo).paint.map { Color(nsColor: $0) } ?? Ink.back).opacity(theme.skin(.cargo).mode == .color ? 0.92 : 0.74)
                 Circle().fill(RadialGradient(colors: [theme.hot.opacity(0.24), theme.hot.opacity(0)], center: .center, startRadius: 0, endRadius: box.size.width * 0.32))
                     .frame(width: box.size.width * 0.64, height: box.size.width * 0.64)
                     .position(x: box.size.width * 0.9, y: box.size.height)
@@ -170,7 +170,7 @@ struct ListPage: View {
                     Button(model.flat ? "Show Folders" : "Every File In Here") { model.toggleFlat() }.buttonStyle(PillButton(on: model.flat))
                 }
                 TextField("Search", text: $model.search).textFieldStyle(.plain).font(.system(size: 12.5)).foregroundColor(Ink.sand)
-                    .padding(.horizontal, 11).frame(width: 170, height: 27).background(Capsule(style: .circular).fill(Color.white.opacity(0.09)))
+                    .padding(.horizontal, 11).frame(width: 170, height: 27).background(Capsule(style: .circular).fill(Ink.veil.opacity(0.09)))
                 Button { again() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(DropButton(size: 27)).accessibilityLabel("Look Again")
             }
             VStack(spacing: 0) {
@@ -190,7 +190,7 @@ struct ListPage: View {
         }
     }
 
-    private var rule: some View { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+    private var rule: some View { Rectangle().fill(Ink.veil.opacity(0.08)).frame(height: 1) }
 
     private var line: String {
         if model.room == .made, !model.hostName.isEmpty {
@@ -325,7 +325,7 @@ struct ReviewCard: View {
                                 Text(verdict.title).loud(12)
                                 Text("\(count)").quiet(12)
                             }
-                            .padding(.horizontal, 10).frame(height: 26).background(Capsule(style: .circular).fill(Color.white.opacity(0.08)))
+                            .padding(.horizontal, 10).frame(height: 26).background(Capsule(style: .circular).fill(Ink.veil.opacity(0.08)))
                         }
                     }
                 }
@@ -474,7 +474,7 @@ struct OverviewPage: View {
         Button { model.go(room) } label: {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
-                    Circle().fill(done ? theme.hot : Color.white.opacity(0.09)).frame(width: 25, height: 25)
+                    Circle().fill(done ? theme.hot : Ink.veil.opacity(0.09)).frame(width: 25, height: 25)
                     if done { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.back) } else { Text("\(number)").loud(12, .bold) }
                 }
                 VStack(alignment: .leading, spacing: 2) {

@@ -26,11 +26,12 @@ namespace Gimbal {
         public void Apply() {
             var c = Store.Now;
             // Another color or glass means drawing them again. Moving one does not.
-            var now = c.Theme + c.CustomHex + c.Glass + c.Dots + c.Choices.LongTime + c.Choices.SkipSeconds + string.Join(",", c.Choices.Clocks) + string.Join(",", c.Choices.Dates.Select(d => d.Name + d.Day));
-            foreach (var p in shown.Keys.Where(p => now != look || !c.Widgets.Contains(p)).ToList()) { shown[p].Close(); shown.Remove(p); }
+            var now = c.LookKey() + c.Glass + c.Dots + c.Choices.LongTime + c.Choices.SkipSeconds + string.Join(",", c.Choices.Clocks) + string.Join(",", c.Choices.Dates.Select(d => d.Name + d.Day));
+            foreach (var p in shown.Keys.Where(p => now != look || !c.Widgets.Contains(p) || !shown[p].Fits).ToList()) { shown[p].Close(); shown.Remove(p); }
             look = now;
             foreach (var p in c.Widgets) {
-                if (shown.ContainsKey(p) || Gadget.Find(p.Gadget) == null) continue;
+                if (shown.TryGetValue(p, out var old)) { old.Go(); continue; }
+                if (Gadget.Find(p.Gadget) == null) continue;
                 var w = new WidgetWindow(p);
                 shown[p] = w;
                 w.Show();
@@ -54,9 +55,18 @@ namespace Gimbal {
     sealed class WidgetWindow : Floating {
         readonly Placed place;
         static readonly IntPtr Bottom = new IntPtr(1);
+        readonly string made;
+        /// <summary>Another gadget or size means another window.</summary>
+        public bool Fits => made == place.Gadget + place.Size;
+        public void Go() {
+            var a = SystemParameters.WorkArea;
+            Left = a.Left + Math.Max(0, Math.Min(place.X, a.Width - 150)) - 14;
+            Top = a.Top + Math.Max(0, Math.Min(place.Y, a.Height - 100)) - 14;
+        }
 
         public WidgetWindow(Placed p) : base(false, false) {
             place = p;
+            made = p.Gadget + p.Size;
             var a = SystemParameters.WorkArea;
             var card = Gadget.Find(p.Gadget).Make().As(p.Size);
             Content = new Border { Padding = new Thickness(14), Child = Glass.Lift(new Glass(card, 24)) };
@@ -112,7 +122,7 @@ namespace Gimbal {
         public void Start() => Apply();
         public void Apply() {
             var c = Store.Now;
-            var now = c.Theme + c.CustomHex + c.Glass + c.Dots + c.Notch.Width + string.Join(",", c.Notch.Tabs) + c.Choices.LongTime + c.Choices.SkipSeconds + c.Notch.Hover + c.Notch.Live;
+            var now = c.LookKey() + c.Glass + c.Dots + c.Notch.Width + string.Join(",", c.Notch.Tabs) + c.Choices.LongTime + c.Choices.SkipSeconds + c.Notch.Hover + c.Notch.Live;
             if (now == look && window != null) return;
             look = now;
             window?.Close();
@@ -253,7 +263,7 @@ namespace Gimbal {
         public void Apply() {
             var c = Store.Now;
             var d = c.Dock;
-            var now = c.Theme + c.CustomHex + c.Glass + c.Dots + d.Size + d.Grow + d.Hiding + d.OpenApps + d.Names + string.Join("|", d.Apps) + string.Join("|", d.Gadgets) + c.Choices.LongTime;
+            var now = c.LookKey() + c.Glass + c.Dots + d.Size + d.Grow + d.Hiding + d.OpenApps + d.Names + string.Join("|", d.Apps) + string.Join("|", d.Gadgets) + c.Choices.LongTime;
             if (d.HideTaskbar != hidTaskbar) Taskbar(d.HideTaskbar);
             if (now == look && window != null) return;
             look = now;
@@ -380,7 +390,7 @@ namespace Gimbal {
             Marks(open);
         }
 
-        void Line() => row.Children.Add(new Rectangle { Width = 1, Height = size * 0.7, Fill = Look.B(Colors.White, 0.14), Margin = new Thickness(7, 0, 7, 6), VerticalAlignment = VerticalAlignment.Bottom });
+        void Line() => row.Children.Add(new Rectangle { Width = 1, Height = size * 0.7, Fill = Look.B(Look.Veil, 0.14), Margin = new Thickness(7, 0, 7, 6), VerticalAlignment = VerticalAlignment.Bottom });
 
         void Add(string path, bool kept, IntPtr window) {
             var t = new Tile { Path = path, Kept = kept, Window = window, Program = AppIcon.Target(path), Name = System.IO.Path.GetFileNameWithoutExtension(path) };
@@ -418,7 +428,7 @@ namespace Gimbal {
             text.MaxWidth = size * 2.2;
             var v = Look.Line(7, glyph, text);
             foreach (FrameworkElement e in v.Children) e.VerticalAlignment = VerticalAlignment.Center;
-            var holder = new Border { Height = size, Padding = new Thickness(size * 0.2, 0, size * 0.24, 0), CornerRadius = new CornerRadius(size * 0.26), Background = Look.B(Colors.White, 0.07), Child = v, Margin = new Thickness(4, 0, 4, 8) };
+            var holder = new Border { Height = size, Padding = new Thickness(size * 0.2, 0, size * 0.24, 0), CornerRadius = new CornerRadius(size * 0.26), Background = Look.B(Look.Veil, 0.07), Child = v, Margin = new Thickness(4, 0, 4, 8) };
             var b = new Button { Content = holder, Style = (Style)FindResource("Bare"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Bottom, Focusable = false };
             System.Windows.Automation.AutomationProperties.SetName(b, g.Title);
             var card = new System.Windows.Controls.Primitives.Popup { AllowsTransparency = true, PlacementTarget = holder, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, StaysOpen = false, VerticalOffset = -8, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade };

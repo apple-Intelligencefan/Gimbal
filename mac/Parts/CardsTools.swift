@@ -137,7 +137,7 @@ struct ColorsCard: View {
                 ForEach(hub.data.colors, id: \.self) { hex in
                     Button { Copy.text("#" + hex) } label: {
                         Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 22, height: 22)
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(Ink.veil.opacity(0.3), lineWidth: 1))
                     }
                     .buttonStyle(.plain).help("Copy #\(hex)").accessibilityLabel("Copy color \(hex)")
                 }

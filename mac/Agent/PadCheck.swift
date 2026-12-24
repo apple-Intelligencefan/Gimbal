@@ -53,6 +53,16 @@ enum PadCheck {
         let during = display.drawn.pictures - before
         if during < 15 { bad += 1 }
         print("  \(during >= 15 ? "ok" : "FAILED"): a drawn shape: \(during) new pictures in 39 moves")
+        // The line turns into a clean circle and waits, and folds into the app when the key goes up.
+        let shape = PadShape(name: "Circle", samples: [circle], action: PadAction(.spotlight))
+        for (name, act) in [("the clean drawing", { display.form(circle, into: shape, wide: 1.6) }), ("the opening", { display.release() })] {
+            let before = display.drawn.pictures
+            act()
+            wait(0.55)
+            let during = display.drawn.pictures - before
+            if during < 10 { bad += 1 }
+            print("  \(during >= 10 ? "ok" : "FAILED"): \(name): \(during) pictures")
+        }
         exit(bad == 0 ? 0 : 1)
     }
 

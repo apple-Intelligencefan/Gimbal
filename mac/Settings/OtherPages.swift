@@ -118,6 +118,8 @@ struct SwitchesPage: View {
             Entry("Buttons", "The row along the top. Slide across it, lift to press.", s.buttons),
             Entry("Second Action", "Rest your finger on a button for its second action.", s.holdButtons),
             Entry("Shapes", "Draw in the middle to run an action.", s.shapes),
+            Entry("Run On Release", "A drawing waits until you let go of the key. Tap once to take it back.", s.onRelease),
+            Entry("Closest Drawing Wins", "Off does nothing when a drawing is not clear.", s.closest),
             Entry("Two Finger Tap", "An extra action for a tap with two fingers.", s.twoFingerTap),
         ]
     }
@@ -141,6 +143,7 @@ struct SwitchesPage: View {
             Entry("Result", "Says briefly which action ran.", s.results),
             Entry("Drawing Trail", "Shows the line while you draw a shape.", s.trail),
             Entry("Smooth Motion", "Glides and ripples. Follows Reduce Motion on your Mac too.", s.animations),
+            Entry("Opening Animation", "Your drawing turns into the app that opens.", s.opening),
             Entry("Ticks In The Trackpad", "A light tap for every step.", s.haptics),
             Entry("Sounds", "A soft sound when an action runs.", s.sounds),
         ]
@@ -153,6 +156,7 @@ struct SwitchesPage: View {
             Entry("Menu Bar Icon", "Hidden? Open Gimbal from Applications to get back here.", s.menuBarIcon),
             Entry("Open At Login", "Start Gimbal when you log in.", s.openAtLogin),
             Entry("Auto Update", (GB.fromGitHub ? "Install new versions from GitHub at a quiet moment." : "Install new versions from your own server at a quiet moment."), s.autoUpdate),
+            Entry("Update Notifications", "Tells you when a new version is on its way, and when it is there.", s.updateNotes),
         ]
     }
 }
@@ -237,6 +241,7 @@ struct LookPage: View {
                     }
                 }
             }
+            SkinSection()
             GroupTitle("Glass")
             HStack(alignment: .top, spacing: 16) {
                 Plate {
@@ -316,6 +321,7 @@ struct DisplayPage: View {
             Plate {
                 VStack(alignment: .leading, spacing: 4) {
                     ChoiceRow(title: "Display Shows", items: DisplayStyle.allCases, name: { $0.title }, choice: $model.config.look.style)
+                    ChoiceRow(title: "After Drawing", items: DrawingStyle.allCases, name: { $0.title }, choice: $model.config.look.drawing)
                     ChoiceRow(title: "Place", items: DisplayPlace.allCases, name: { $0.title }, choice: $model.config.look.place)
                     ValueRow(title: "Size", value: $model.config.look.scale, range: 0.7...1.6, show: percent)
                     ValueRow(title: "Background", value: $model.config.look.opacity, range: 0.4...1, show: percent)
@@ -442,7 +448,7 @@ struct AboutPage: View {
         var fresh = Config()
         fresh.welcomed = true
         model.layoutID = PadLayout.everywhereID
-        model.part = .right
+        model.part = .left
         model.config = fresh
     }
 
@@ -481,6 +487,8 @@ struct UpdateCard: View {
                 Divider()
                 SwitchRow(title: "Auto Update", line: (GB.fromGitHub ? "Install new versions from GitHub at a quiet moment." : "Install new versions from your own server at a quiet moment."),
                           on: $model.config.switches.autoUpdate)
+                SwitchRow(title: "Update Notifications", line: "Tells you when a new version is on its way, and when it is there.",
+                          on: $model.config.switches.updateNotes)
             }
         }
     }

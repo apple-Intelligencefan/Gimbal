@@ -3,18 +3,19 @@ import SwiftUI
 
 /// What the window shows: the launcher, the tab of one app, or something for all of them.
 enum Place: Hashable {
-    case apps, part(Part), look, test, about
+    case apps, part(Part), look, players, news, feedback, test, about
 }
 
 /// Soft lights behind the glass, so there is something for it to bend.
 struct Backdrop: View {
     @EnvironmentObject var model: SettingsModel
+    @Environment(\.paint) private var paint
 
     var body: some View {
         GeometryReader { box in
             let w = box.size.width, h = box.size.height
             ZStack {
-                Ink.back
+                (paint ?? Ink.back)
                 blob(model.hot, 0.30, w * 0.62).position(x: w * 0.92, y: h * 0.06)
                 blob(model.warm, 0.20, w * 0.7).position(x: w * 0.18, y: h * 1.02)
                 DotField(color: model.hot, gap: 22).opacity(0.22)
@@ -41,7 +42,7 @@ struct PartIcon: View {
         let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
         ZStack {
             shape.fill(LinearGradient(
-                colors: lit ? [model.hot, model.warm.opacity(0.75)] : [Color.white.opacity(0.14), Color.white.opacity(0.05)],
+                colors: lit ? [model.hot, model.warm.opacity(0.75)] : [Ink.veil.opacity(0.14), Ink.veil.opacity(0.05)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
             Circle().fill(Color.white.opacity(lit ? 0.22 : 0.08)).frame(width: size * 1.1, height: size * 0.8)
                 .offset(x: -size * 0.15, y: -size * 0.45).blur(radius: size * 0.06)
@@ -64,6 +65,7 @@ struct LauncherPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            if model.unseen { NewsCard() }
             HStack(alignment: .top) {
                 PageTitle(title: "Apps", line: "Add what you like. Every app gets its own tab, and uses nothing until you add it.")
                 Spacer()
@@ -164,7 +166,7 @@ struct RootView: View {
         .background(Backdrop())
         .overlay { if !model.config.welcomed { WelcomeView() } }
         .overlay(alignment: .bottom) { Toast() }
-        .preferredColorScheme(.dark)
+        .dressed(.settings)
         .tint(model.hot)
     }
 
@@ -178,6 +180,9 @@ struct RootView: View {
         case .apps: LauncherPage()
         case .part(let part): PartPage(part: part)
         case .look: LookPage()
+        case .players: PlayersPage()
+        case .news: NewsPage()
+        case .feedback: FeedbackPage()
         case .test: TestPage()
         case .about: AboutPage()
         }
@@ -201,6 +206,7 @@ struct PartPage: View {
             case .wallpapers: WallpapersPage()
             case .files: FilesPage()
             case .cargo: CargoPage()
+            case .colors: ColorsPage()
             }
         }
     }
@@ -255,6 +261,8 @@ struct Sidebar: View {
                 Text("Gimbal").font(.system(size: 20, weight: .heavy)).foregroundColor(Ink.sand)
             }
             .padding(.leading, 8).padding(.top, 34).padding(.bottom, 14)
+            ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 3) {
             row(.apps, "Apps", "square.grid.2x2.fill")
             if !model.config.parts.added.isEmpty {
                 Text("Your Apps").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.muted).padding(.leading, 10).padding(.top, 14)
@@ -264,8 +272,13 @@ struct Sidebar: View {
                 row(.part(part), part.title, part.symbol, on: model.config.isOn(part))
                     .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .opacity))
             }
-            Spacer()
+            }
+            }
+            Divider().padding(.vertical, 5)
             row(.look, "Look", "paintpalette.fill")
+            row(.players, "Music App", "music.note")
+            row(.news, "What's New", "sparkles", on: model.unseen ? true : nil)
+            row(.feedback, "Feedback", "bubble.left.fill")
             row(.test, "Test Mode", "checklist")
             row(.about, "About", "info.circle.fill")
         }

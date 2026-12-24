@@ -4,6 +4,7 @@ import SwiftUI
 struct ShapesPage: View {
     @EnvironmentObject var model: SettingsModel
     @State private var teaching: Lesson?
+    @State private var library = false
 
     private let columns = [GridItem(.adaptive(minimum: 270), spacing: 14)]
 
@@ -12,6 +13,7 @@ struct ShapesPage: View {
             HStack(alignment: .top) {
                 PageTitle(title: "Shapes", line: "Draw one in the middle of the pad. The bright dot is where you start.")
                 Spacer()
+                Button("Ready-Made Drawings") { library = true }.buttonStyle(SoftButton(color: model.hot))
                 Button("Teach A New Shape") { teaching = Lesson(id: nil) }
                     .buttonStyle(SoftButton(color: model.hot, strong: true))
             }
@@ -28,6 +30,7 @@ struct ShapesPage: View {
                 }
             }
         }
+        .sheet(isPresented: $library) { LibrarySheet { library = false }.environmentObject(model) }
         .sheet(item: $teaching) { lesson in
             TeachSheet(lesson: lesson) { teaching = nil }.environmentObject(model)
         }
@@ -215,7 +218,7 @@ struct TeachSheet: View {
         .padding(22)
         .frame(width: size.width + 44)
         .background(Ink.back)
-        .preferredColorScheme(.dark)
+        .dressed(.settings)
         .onAppear(perform: load)
         .onDisappear { recorder.end() }
     }

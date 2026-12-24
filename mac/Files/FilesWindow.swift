@@ -24,7 +24,7 @@ struct FilesRoot: View {
         .overlay { if model.palette { PaletteView(pane: model.pane) } }
         .overlay(alignment: .bottom) { sign }
         .animation(theme.quick, value: model.tool?.id)
-        .preferredColorScheme(.dark)
+        .dressed(.files)
         .tint(theme.hot)
         .ignoresSafeArea()
     }
@@ -33,7 +33,7 @@ struct FilesRoot: View {
         GeometryReader { box in
             ZStack {
                 BlurBack(material: .underWindowBackground)
-                Ink.back.opacity(0.72)
+                (theme.skin(.files).paint.map { Color(nsColor: $0) } ?? Ink.back).opacity(theme.skin(.files).mode == .color ? 0.92 : 0.72)
                 Circle().fill(RadialGradient(colors: [theme.hot.opacity(0.26), theme.hot.opacity(0)], center: .center, startRadius: 0, endRadius: box.size.width * 0.3))
                     .frame(width: box.size.width * 0.6, height: box.size.width * 0.6)
                     .position(x: box.size.width * 0.95, y: 0)

@@ -65,8 +65,13 @@ enum Store {
 
     /// Gives an older pad the jumps in music and video, once, and only in places that did nothing yet.
     static func upgrade(_ config: inout Config) {
-        guard let at = config.layouts.firstIndex(where: { $0.id == PadLayout.everywhereID }), config.layouts[at].starter < 1 else { return }
-        config.layouts[at].starter = 1
+        guard let at = config.layouts.firstIndex(where: { $0.id == PadLayout.everywhereID }), config.layouts[at].starter < 2 else { return }
+        let before = config.layouts[at].starter
+        config.layouts[at].starter = 2
+        // 1.4: a C for Claude, when it is on this Mac and nothing of yours looks like it.
+        if let new = StarterShapes.claude, !config.layouts[at].shapes.contains(where: { $0.name == new.name }),
+           Recognizer.clash(new.samples, with: config.layouts[at].shapes) == nil { config.layouts[at].shapes.append(new) }
+        guard before < 1 else { return }
         if config.layouts[at].bottom.kind == .off { config.layouts[at].bottom = SliderSlot(.seek) }
         for i in config.layouts[at].buttons.indices where config.layouts[at].buttons[i].hold.isEmpty {
             if config.layouts[at].buttons[i].tap.kind == .previousTrack { config.layouts[at].buttons[i].hold = PadAction(.skipBack10) }

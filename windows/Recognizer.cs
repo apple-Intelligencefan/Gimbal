@@ -33,6 +33,25 @@ namespace Gimbal {
             return sum;
         }
 
+        /// <summary>The same number of points on both, so one can turn into the other. A loop starts where you started.</summary>
+        public static (List<Pt> from, List<Pt> to) Pair(IList<Pt> drawn, IList<Pt> clean) {
+            List<Pt> a = Resample(drawn), b = Resample(clean);
+            if (Far(b[0], b[Count - 1]) > 0.12) return (a, b);
+            Pt[] Mid(List<Pt> p) { var box = Box(p); double k = Math.Max(Math.Max(box.X, box.Y), 1e-6), cx = p.Average(q => q.X), cy = p.Average(q => q.Y); return p.Select(q => new Pt((q.X - cx) / k, (q.Y - cy) / k)).ToArray(); }
+            var mine = Mid(a);
+            var best = b;
+            var least = double.PositiveInfinity;
+            foreach (var way in new[] { b, Enumerable.Reverse(b).ToList() })
+                for (var shift = 0; shift < Count - 1; shift++) {
+                    var turned = Enumerable.Range(0, Count).Select(i => way[(i + shift) % (Count - 1)]).ToList();
+                    var there = Mid(turned);
+                    double sum = 0;
+                    for (var i = 0; i < Count; i++) sum += Far(mine[i], there[i]);
+                    if (sum < least) { least = sum; best = turned; }
+                }
+            return (a, best);
+        }
+
         static List<Pt> Resample(IList<Pt> pts, int count = Count) {
             double gap = Length(pts) / (count - 1), carried = 0;
             var list = new List<Pt> { pts[0] };
@@ -178,10 +197,12 @@ namespace Gimbal {
             return before[Count - 1] / (2 * Count);
         }
 
-        public static PadShape Match(IList<Pt> stroke, List<Template> templates, double strictness) {
+        public static PadShape Match(IList<Pt> stroke, List<Template> templates, double strictness, bool closest = false) {
             var mine = Prepare(stroke);
             if (mine == null) return null;
             var ranked = templates.Where(t => t.Strokes.Count > 0).Select(t => new { t.Shape, Score = t.Strokes.Max(s => Score(mine, s)) }).OrderByDescending(r => r.Score).ToList();
+            // The closest one, as long as it looks like it at all.
+            if (closest) return ranked.Count > 0 && ranked[0].Score >= 0.5 + 0.3 * strictness ? ranked[0].Shape : null;
             if (ranked.Count == 0 || ranked[0].Score < 0.75 + 0.16 * strictness) return null;
             // When two shapes are nearly as likely, do nothing instead of guessing.
             return ranked.Count > 1 && ranked[0].Score - ranked[1].Score < 0.03 + 0.05 * strictness ? null : ranked[0].Shape;
@@ -192,6 +213,74 @@ namespace Gimbal {
             var mine = Prepare(stroke);
             return mine == null ? null : Templates(shapes).FirstOrDefault(t => t.Strokes.Any(s => Score(mine, s) > 0.80))?.Shape;
         }
+    }
+
+    /// <summary>Drawings that are ready to use, the same ones as on a Mac.</summary>
+    public static class Library {
+        public static readonly (string name, string recipe)[] All = {
+            ("A", "0.1,0 0.5,1 0.9,0 0.2,0.4"),
+            ("B", "0.2,1 0.2,0 0.2,1 a 0.2 0.75 0.5 0.25 90 -90 a 0.2 0.25 0.6 0.25 90 -90"),
+            ("C", "a 0.5 0.5 0.42 0.5 50 310"),
+            ("D", "0.15,1 0.15,0 a 0.15 0.5 0.7 0.5 -90 90"),
+            ("E", "a 0.5 0.75 0.35 0.25 40 270 a 0.5 0.25 0.38 0.25 90 320"),
+            ("F", "0.85,1 0.2,1 0.2,0 0.2,0.5 0.7,0.5"),
+            ("G", "a 0.5 0.5 0.42 0.5 50 350 0.92,0.45 0.5,0.45"),
+            ("H", "0.15,1 0.15,0 0.15,0.5 0.85,0.5 0.85,1 0.85,0"),
+            ("I", "0.2,1 0.8,1 0.5,1 0.5,0 0.2,0 0.8,0"),
+            ("J", "0.75,1 0.75,0.25 a 0.45 0.25 0.3 0.25 0 -180"),
+            ("K", "0.15,1 0.15,0 0.15,0.4 0.85,1 0.35,0.55 0.85,0"),
+            ("L", "0.2,1 0.2,0 0.8,0"),
+            ("M", "0.05,0 0.2,1 0.5,0.3 0.8,1 0.95,0"),
+            ("N", "0.15,0 0.15,1 0.85,0 0.85,1"),
+            ("O", "a 0.5 0.5 0.42 0.5 90 450"),
+            ("P", "0.2,0 0.2,1 a 0.2 0.73 0.6 0.27 90 -90"),
+            ("Q", "a 0.5 0.55 0.42 0.45 90 450 a 0.5 0.55 0.42 0.45 90 -30 0.55,0.35 1,0"),
+            ("R", "0.2,0 0.2,1 a 0.2 0.73 0.55 0.27 90 -90 0.85,0"),
+            ("S", "a 0.5 0.75 0.35 0.25 30 270 a 0.5 0.25 0.38 0.25 90 -150"),
+            ("T", "0.1,1 0.9,1 0.5,1 0.5,0"),
+            ("U", "0.15,1 0.15,0.35 a 0.5 0.35 0.35 0.35 180 360 0.85,1"),
+            ("V", "0.1,1 0.5,0 0.9,1"),
+            ("W", "0,1 0.25,0 0.5,0.7 0.75,0 1,1"),
+            ("X", "0.1,1 0.9,0 0.9,1 0.1,0"),
+            ("Y", "0.1,1 0.5,0.5 0.9,1 0.35,0"),
+            ("Z", "0.1,1 0.9,1 0.1,0 0.9,0"),
+            ("Heart", "0.5,0.7 a 0.28 0.75 0.23 0.23 0 200 0.5,0 0.93,0.67 a 0.72 0.75 0.23 0.23 -20 180"),
+            ("Star", "0.2,0 0.5,1 0.8,0 0.02,0.62 0.98,0.62 0.2,0"),
+            ("Triangle", "0.5,0.95 0.05,0.1 0.95,0.1 0.5,0.95"),
+            ("Square", "0.1,0.9 0.1,0.1 0.9,0.1 0.9,0.9 0.1,0.9"),
+            ("Infinity", "a 0.25 0.5 0.25 0.22 0 360 a 0.75 0.5 0.25 0.22 180 -180"),
+            ("Spiral", "a 0.5 0.5 0.1 0.1 180 0 a 0.4 0.5 0.2 0.2 0 -180 a 0.5 0.5 0.3 0.3 180 0 a 0.4 0.5 0.4 0.4 0 -180 a 0.5 0.5 0.5 0.5 180 20"),
+            ("Wave", "a 0.17 0.5 0.17 0.25 180 0 a 0.5 0.5 0.16 0.25 180 360 a 0.83 0.5 0.17 0.25 180 0"),
+            ("Lightning", "0.7,1 0.25,0.45 0.75,0.55 0.3,0"),
+            ("Arrow", "0,0.5 1,0.5 0.65,0.85 1,0.5 0.65,0.15"),
+            ("Question", "a 0.5 0.72 0.32 0.28 170 -60 0.5,0.4 0.5,0"),
+        };
+
+        public static List<Pt> Points(string recipe) {
+            var all = new List<Pt>();
+            void Go(Pt p) {
+                if (all.Count == 0) { all.Add(p); return; }
+                var from = all[all.Count - 1];
+                if (Math.Abs(p.X - from.X) + Math.Abs(p.Y - from.Y) < 0.001) return;
+                for (var i = 1; i <= 12; i++) all.Add(new Pt(from.X + (p.X - from.X) * i / 12, from.Y + (p.Y - from.Y) * i / 12));
+            }
+            var w = recipe.Split(' ');
+            double N(string t) => double.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
+            for (var i = 0; i < w.Length;) {
+                if (w[i] == "a") {
+                    double cx = N(w[i + 1]), cy = N(w[i + 2]), rx = N(w[i + 3]), ry = N(w[i + 4]), from = N(w[i + 5]), to = N(w[i + 6]);
+                    for (var s = 0; s <= 24; s++) {
+                        var angle = (from + (to - from) * s / 24) * Math.PI / 180;
+                        var p = new Pt(cx + rx * Math.Cos(angle), cy + ry * Math.Sin(angle));
+                        if (s == 0) Go(p); else all.Add(p);
+                    }
+                    i += 7;
+                } else { var two = w[i++].Split(','); Go(new Pt(N(two[0]), N(two[1]))); }
+            }
+            return all;
+        }
+
+        public static PadShape Shape(string name, PadAction action) => new PadShape { Name = name, Action = action, Samples = new List<double[]> { Recognizer.Pack(Points(All.First(a => a.name == name).recipe)) } };
     }
 
     /// <summary>Shapes that work before you have drawn any.</summary>

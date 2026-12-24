@@ -20,6 +20,9 @@ final class AgentDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         adopt(config)
         listen()
         leaveNicely()
+        updater.onClick = { [weak self] in self?.openSettings() }
+        updater.listen()
+        updater.arrived(config)
         if !Taps.shared.install() {
             waitForPermission()
             openSettings()
@@ -87,6 +90,7 @@ final class AgentDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         config = new
         engine.apply(new)
         showIcon(new.switches.menuBarIcon)
+        updater.notes = new.switches.updateNotes
         updater.apply(on: new.switches.autoUpdate)
         helper.apply(new)
         // Only touch the login item when the choice and reality differ.

@@ -186,7 +186,7 @@ let switches = Set(Mirror(reflecting: Switches()).children.compactMap { $0.label
     .union(switchNames(every.dock, .dock)).union(switchNames(every.island, .island)).union(switchNames(every.widgets, .widgets))
     .union(switchNames(every.menuBar, .menuBar)).union(switchNames(every.windows, .windows)).union(switchNames(every.clipboard, .clipboard))
     .union(switchNames(every.wallpapers, .wallpapers)).union(switchNames(every.files, .files))
-    .union(switchNames(every.cargo, .cargo))
+    .union(switchNames(every.cargo, .cargo)).union(switchNames(every.colors, .colors))
 expect(covered == switches, "every switch has a test: \(covered.symmetricDifference(switches).sorted())")
 expect(TestPlan.steps(Config()).allSatisfy { $0.part == .trackpad }, "only apps that are on are tested")
 expect(!TestPlan.steps(Store.fresh).contains { $0.way != .automatic }, "an empty Gimbal has nothing to try")
@@ -217,7 +217,7 @@ expect(!many.needsParts, "nothing on means no second process")
 for place in WindowPlace.allCases where !place.standardKey.isEmpty { expect(KeyCombo(place.standardKey) != nil, "\(place.title) has a valid shortcut") }
 let placeKeys = WindowPlace.allCases.map { $0.standardKey }.filter { !$0.isEmpty }
 expect(Set(placeKeys).count == placeKeys.count, "every place has its own shortcut")
-expect(KeyCombo(ClipboardSettings().shortcut) != nil && KeyCombo(FileSettings().shortcut) != nil && KeyCombo(CargoSettings().shortcut) != nil, "the other shortcuts are valid")
+expect(KeyCombo(ClipboardSettings().shortcut) != nil && KeyCombo(FileSettings().shortcut) != nil && KeyCombo(CargoSettings().shortcut) != nil && KeyCombo(ScanSettings().shortcut) != nil, "the other shortcuts are valid")
 var desk = WidgetSettings()
 for _ in 0..<8 {
     let spot = desk.freeSpot(.small, width: 1440, height: 900)
@@ -225,6 +225,115 @@ for _ in 0..<8 {
     expect(!covers, "a new widget gets a free place")
     desk.items.append(PlacedGadget(.moon, .small, x: spot.x, y: spot.y))
 }
+
+// Color Scan
+let copper = Tint(hex: "#D98A5B")!
+expect(copper.hex == "D98A5B" && Tint(hex: "12345") == nil && Tint(hex: "GGGGGG") == nil, "reads and writes a color code")
+expect(Tint(hex: "E0231C")!.name == "Red" && Tint(hex: "1F5FE0")!.name == "Blue", "knows the names of colors")
+expect(copper.rgb == "rgb(217, 138, 91)" && Tint(hex: "FF0000")!.hsl == "hsl(0, 100%, 50%)" && Tint(hex: "808080")!.hsl == "hsl(0, 0%, 50%)", "writes the other codes")
+for hex in ["D98A5B", "0A0B0C", "FFFFFF", "3A62C9"] {
+    let one = Tint(hex: hex)!.hsv
+    expect(Tint(h: one.h, s: one.s, v: one.v).hex == hex, "\(hex) survives the sliders")
+}
+expect(Tint(hex: "FFE11A")!.wantsWhite == false && Tint(hex: "15306E")!.wantsWhite, "letters can be read on every color")
+func scan(_ watcher: inout ScanWatcher, _ hex: String, _ times: Int, spread: Double = 2) -> ScanWatcher.State {
+    var state = watcher.state
+    for _ in 0..<times {
+        let t = Tint(hex: hex)!
+        state = watcher.look(Patch(tint: Tint(r: t.r + roll(-0.008, 0.008), g: t.g + roll(-0.008, 0.008), b: t.b + roll(-0.008, 0.008)), spread: spread))
+        if case .found = state { return state }
+    }
+    return state
+}
+var watcher = ScanWatcher()
+expect(scan(&watcher, "8A8580", 14, spread: 20) == .waiting && watcher.knowsRoom, "looks at the room first")
+expect(scan(&watcher, "8A8580", 60, spread: 20) == .waiting, "a room is no color")
+expect(scan(&watcher, "C08060", 60, spread: 18) == .waiting, "a face is no color")
+expect(scan(&watcher, "020202", 3, spread: 1) == .tooClose, "says when it is on the lens")
+if case .found(let red) = scan(&watcher, "C8281E", 40) { expect(red.distance(Tint(hex: "C8281E")!) < 2.5, "finds the color you hold up") } else { expect(false, "finds a color") }
+watcher.again(after: Tint(hex: "C8281E"))
+expect(scan(&watcher, "C8281E", 40) == .takeAway, "the same scan does not count twice")
+expect(scan(&watcher, "8A8580", 10, spread: 20) == .waiting, "sees that it is gone")
+if case .found = scan(&watcher, "C8281E", 40) {} else { expect(false, "and scans it again") }
+// A camera that is still getting used to a bright screen.
+var waking = ScanWatcher()
+for step in 0..<30 { _ = waking.look(Patch(tint: Tint(r: 0.1 + Double(step) * 0.02, g: 0.1 + Double(step) * 0.02, b: 0.1 + Double(step) * 0.02), spread: 20)) }
+expect(!waking.knowsRoom, "waits until the camera is used to the light")
+expect(scan(&waking, "B0B0B0", 12, spread: 20) == .waiting && waking.knowsRoom, "and then it starts")
+var wall = ScanWatcher()
+expect(scan(&wall, "C8281E", 40) == .waiting && !wall.maybeAlreadyThere, "what was there at the start is no scan")
+expect(scan(&wall, "C8281E", 60) == .waiting && wall.maybeAlreadyThere, "but it does say so")
+let agreed = ScanWatcher.agree([Tint(hex: "C8281E")!, Tint(hex: "C62A20")!, Tint(hex: "4060D0")!])
+expect(agreed.tint.distance(Tint(hex: "C7291F")!) < 2 && agreed.apart > 30, "two good scans beat a bad one")
+let yellowLight = WhitePaper(seen: Tint(hex: "E8D8B0")!)
+expect(yellowLight != nil && WhitePaper(seen: Tint(hex: "C8281E")!) == nil, "only white paper is white")
+if let light = yellowLight {
+    let clean = light.correct(Tint(hex: "E8D8B0")!).lab
+    expect(abs(clean.a) < 1 && abs(clean.b) < 1, "white paper becomes white")
+}
+var book = ScanBook()
+let first = book.add("C8281E")
+_ = book.add("3A62C9")
+_ = book.add("C8281E")
+expect(book.entries.map { $0.hex } == ["C8281E", "3A62C9"] && first.hex == "C8281E", "a color is in the history once")
+book.replace(book.entries[1].id, with: "2C8C6A")
+expect(book.entries.map { $0.hex } == ["C8281E", "2C8C6A"], "a better scan takes its place")
+for i in 0..<90 { _ = book.add(String(format: "%06X", i)) }
+expect(book.entries.count == ScanBook.most, "the history has an end")
+expect(ColorSite.colorHexa.link("AB12CD").absoluteString == "https://www.colorhexa.com/ab12cd", "links to a page of the color")
+
+// Ready made drawings
+expect(ShapeLibrary.all.filter { $0.isLetter }.count == 26 && Set(ShapeLibrary.all.map { $0.name }).count == ShapeLibrary.all.count, "every letter is there")
+let alphabet = ShapeLibrary.all.filter { $0.isLetter }.map { PadShape(name: $0.name, samples: [$0.points], action: PadAction(.spotlight)) }
+let letters = Recognizer.templates(alphabet)
+var rightOnes = 0, tried = 0
+for one in alphabet {
+    for _ in 0..<12 {
+        let a = roll(-0.14, 0.14), big = roll(0.4, 1), wide = roll(0.8, 1.25)
+        let line = one.samples[0].map { p -> Pt in
+            let x = (p.x - 0.5) * wide * big, y = (p.y - 0.5) * big
+            return Pt(x: 0.5 + x * cos(a) - y * sin(a) + roll(-0.006, 0.006), y: 0.5 + x * sin(a) + y * cos(a) + roll(-0.006, 0.006))
+        }
+        tried += 1
+        if Recognizer.match(line, letters, strictness: 0.5, closest: true)?.shape.name == one.name { rightOnes += 1 }
+    }
+}
+expect(Double(rightOnes) / Double(tried) > 0.95, "reads drawn letters (\(rightOnes) of \(tried))")
+let morph = Recognizer.pair(alphabet[2].samples[0], alphabet[0].samples[0])
+expect(morph.from.count == morph.to.count && morph.from.count > 20, "one drawing can turn into another")
+expect(PadAction(.open, "/Applications/Claude.app").title.contains("Claude"), "a drawing says which app it opens")
+
+// Your music app, light and dark
+var taste = Config()
+expect(taste.players.forTrackpad == .auto && taste.players.forCards == .auto, "nothing chosen follows what plays")
+taste.players.everywhere = .spotify
+taste.players.cards = .music
+expect(taste.players.forTrackpad == .spotify && taste.players.forCards == .music, "one choice for everything, and one for a part")
+expect(PadAction(.nextTrack, "spotify").title.contains("Spotify"), "a button says which app it is for")
+for choice in PlayerChoice.allCases where choice != .auto {
+    for press in [Media.Press.toggle, .next, .back] {
+        guard let words = Media.words(press, choice), let id = choice.app, NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil else { continue }
+        var wrong: NSDictionary?
+        let script = NSAppleScript(source: "tell application id \"\(id)\"\n\(words)\nend tell")
+        expect(script?.compileAndReturnError(&wrong) == true, "\(choice.title) understands \(press): \(wrong?[NSAppleScript.errorMessage] ?? "")")
+    }
+}
+taste.skin = Skin(mode: .light)
+taste.skins["dock"] = Skin(mode: .color, hex: "102030")
+expect(taste.skin(of: .files).mode == .light && taste.skin(of: .dock).paint != nil && taste.skin(of: .dock).needsWhite, "every part can have its own look")
+if let data = try? Store.encode(taste) { expect(Store.decode(data) == taste, "those choices survive saving") }
+expect(Config().skin.mode == .dark, "Gimbal is dark until you choose something else")
+
+// Widgets on the map
+let spot = WidgetSettings.settled(2000, -40, .small, snap: true, width: 1440, height: 900, bar: 25)
+expect(spot.x == 1440 - GadgetSize.small.width - 8 && spot.y == 33, "a widget stays on the screen")
+let grid = WidgetSettings.settled(131, 149, .small, snap: true, width: 1440, height: 900, bar: 25)
+expect(grid.x == 128 && grid.y == 152, "a widget lines up")
+
+// News and feedback
+expect(News.newest?.version == (try? String(contentsOfFile: "VERSION", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines), "this version has its news")
+let mail = Feedback.link(.idea, "More & more + #1", "a=b\n&title=x", details: "Gimbal 1")?.absoluteString ?? ""
+expect(mail.hasPrefix("https://github.com/apple-Intelligencefan/Gimbal/issues/new?title=Idea%3A%20More%20%26%20more%20%2B%20%231&body=a%3Db%0A%26title%3Dx"), "feedback arrives the way you wrote it")
 
 // Names
 var names = NamePlan()

@@ -29,6 +29,7 @@ final class Stage {
     lazy var wallpapers = WallPart()
     lazy var files = FilesPart()
     lazy var cargo = CargoPart()
+    lazy var colors = ColorsPart()
 
     private func host(_ part: Part) -> PartHost? {
         switch part {
@@ -42,6 +43,7 @@ final class Stage {
         case .wallpapers: return wallpapers
         case .files: return files
         case .cargo: return cargo
+        case .colors: return colors
         }
     }
 
@@ -251,14 +253,14 @@ final class CardPopup {
     private var closedAt = Date.distantPast
     private var closedName: String?
 
-    func toggle(_ gadget: Gadget, at anchor: NSRect, above: Bool) {
+    func toggle(_ gadget: Gadget, at anchor: NSRect, above: Bool, place: SkinPlace) {
         let size = gadget.cardSize
-        toggle(gadget.rawValue, size: CGSize(width: size.width, height: size.height), at: anchor, above: above) {
+        toggle(gadget.rawValue, size: CGSize(width: size.width, height: size.height), at: anchor, above: above, place: place) {
             GadgetCard(gadget: gadget, size: size)
         }
     }
 
-    func toggle<V: View>(_ name: String, size: CGSize, at anchor: NSRect, above: Bool, @ViewBuilder _ content: () -> V) {
+    func toggle<V: View>(_ name: String, size: CGSize, at anchor: NSRect, above: Bool, place: SkinPlace, @ViewBuilder _ content: () -> V) {
         // The click that closed it a moment ago was meant to close it, not to open it again.
         if closedName == name && Date().timeIntervalSince(closedAt) < 0.3 { return }
         if open == name {
@@ -272,7 +274,7 @@ final class CardPopup {
         var x = anchor.midX - wide / 2
         x = min(screen.frame.maxX - wide, max(screen.frame.minX, x))
         let y = above ? anchor.maxY + 10 - margin : anchor.minY - 8 - high + margin
-        let new = GlassPanel(level: .popUpMenu, takesKeys: true)
+        let new = GlassPanel(level: .popUpMenu, takesKeys: true, place: place)
         new.onEscape = { [weak self] in self?.close() }
         new.show(PopIn(above: above) {
             content().frame(width: size.width, height: size.height).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -323,7 +325,7 @@ final class SignPopup {
 
     func show(_ sign: Sign) {
         guard let screen = NSScreen.first else { return }
-        let new = panel ?? GlassPanel(level: .statusBar)
+        let new = panel ?? GlassPanel(level: .statusBar, place: .island)
         new.ignoresMouseEvents = true
         new.show(SignRow(sign: sign).padding(.horizontal, 18).frame(width: 300, height: 52)
             .glass(Capsule(style: .circular), strong: true, lift: 10).padding(20))

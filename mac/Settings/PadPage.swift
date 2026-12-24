@@ -66,7 +66,7 @@ struct LayoutBar: View {
         let chosen = layout.id == model.layoutID
         return Button {
             model.layoutID = layout.id
-            model.part = .right
+            model.part = .left
         } label: {
             Group {
                 if let app = layout.apps.first {
@@ -103,14 +103,18 @@ struct PadPicture: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Ink.panel)
                 DotField(color: model.hot, fingers: fingers).padding(8)
-                middle(width: w - side * 2, height: h - top * 2).offset(x: side, y: top)
-                buttonRow(width: w, height: top)
-                rail(.left, model.layout.left, model.config.switches.leftSlider)
-                    .frame(width: side, height: h - top).offset(x: 0, y: top)
-                rail(.right, model.layout.right, model.config.switches.rightSlider)
-                    .frame(width: side, height: h - top).offset(x: w - side, y: top)
-                rail(.bottom, model.layout.bottom, model.config.switches.bottomSlider)
-                    .frame(width: w - side * 2, height: top).offset(x: side, y: h - top)
+                // Next to each other and never shifted on top of each other: a click on Brightness may not land on Volume.
+                VStack(spacing: 0) {
+                    buttonRow(width: w, height: top)
+                    HStack(spacing: 0) {
+                        rail(.left, model.layout.left, model.config.switches.leftSlider).frame(width: side, height: h - top)
+                        VStack(spacing: 0) {
+                            middle(width: w - side * 2, height: h - top * 2)
+                            rail(.bottom, model.layout.bottom, model.config.switches.bottomSlider).frame(width: w - side * 2, height: top)
+                        }
+                        rail(.right, model.layout.right, model.config.switches.rightSlider).frame(width: side, height: h - top)
+                    }
+                }
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(model.warm.opacity(0.45), lineWidth: 1)
                     .allowsHitTesting(false)
@@ -265,11 +269,11 @@ struct Inspector: View {
             VStack(alignment: .leading, spacing: 12) {
                 switch model.part {
                 case .left:
-                    SliderEditor(title: "Left Edge", slot: $model.layout.left, on: $model.config.switches.leftSlider)
+                    SliderEditor(title: "Left Edge", slot: $model.layout.left, on: $model.config.switches.leftSlider).id("Left")
                 case .right:
-                    SliderEditor(title: "Right Edge", slot: $model.layout.right, on: $model.config.switches.rightSlider)
+                    SliderEditor(title: "Right Edge", slot: $model.layout.right, on: $model.config.switches.rightSlider).id("Right")
                 case .bottom:
-                    SliderEditor(title: "Bottom Edge", slot: $model.layout.bottom, on: $model.config.switches.bottomSlider)
+                    SliderEditor(title: "Bottom Edge", slot: $model.layout.bottom, on: $model.config.switches.bottomSlider).id("Bottom")
                 case .middle:
                     MiddleEditor()
                 case .button(let id):

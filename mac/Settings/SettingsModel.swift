@@ -69,10 +69,12 @@ final class SettingsModel: ObservableObject {
         didSet { place = page == .test ? .test : (page == .about ? .about : .part(.trackpad)) }
     }
     @Published var layoutID = PadLayout.everywhereID
-    @Published var part: PadPart = .right
+    @Published var part: PadPart = .left
     @Published var status = AgentStatus()
     @Published var parts = PartsStatus()
     @Published var update = UpdateState.load()
+    /// There is a new version whose changes you have not seen yet.
+    @Published var unseen = false
     @Published var canUndo = false
     @Published var message: String?
 
@@ -93,6 +95,7 @@ final class SettingsModel: ObservableObject {
         demo = example != nil
         Theme.shared.adopt(config)
         if demo { return }
+        unseen = News.unseen(welcomed: config.welcomed)
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: GB.configChanged, object: nil, queue: .main) { [weak self] note in
             if note.object as? String == String(getpid()) { return }
@@ -205,6 +208,16 @@ final class SettingsModel: ObservableObject {
     func openCargo() {
         let app = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Gimbal Cargo.app")
         NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
+    func openColors() {
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Gimbal Colors.app")
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
+    func sawNews() {
+        unseen = false
+        if !demo { News.saw() }
     }
 
     private func readParts(_ info: [AnyHashable: Any]?) {

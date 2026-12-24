@@ -25,11 +25,52 @@ enum Demo {
             model.page = one
             page("trackpad-" + one.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"), .part(.trackpad))
         }
-        page("look", .look, wait: 2)
+        page("look", .look, height: 1100, wait: 2)
+        page("players", .players)
+        page("news", .news, height: 1000)
+        page("feedback", .feedback)
+        model.unseen = true
+        page("apps-new", .apps, height: 900)
+        model.unseen = false
+        Pictures.save("settings-library", 600, 560, LibrarySheet {}.environmentObject(model))
+        // The same window in daylight, and in a color.
+        model.config.skin = Skin(mode: .light)
+        for (name, place) in [("light-apps", Place.apps), ("light-trackpad", .part(.trackpad)), ("light-widgets", .part(.widgets))] {
+            model.place = place
+            Pictures.save("settings-" + name, 1060, 900, dark: false, RootView().environmentObject(model).environmentObject(model.tester))
+        }
+        model.config.skin = Skin(mode: .color, hex: "143B4A")
+        page("color-apps", .apps, height: 900)
+        model.config.skin = Skin()
+        clicks(model)
         page("test", .test)
         page("about", .about)
         model.config.welcomed = false
         page("welcome", .apps, wait: 2.5)
         Pictures.save("settings-welcome-pick", 1060, 720, wait: 2.5, WelcomeView(step: .pick).environmentObject(model).environmentObject(model.tester))
+    }
+
+    /// Really clicks on every edge of the pad. A click on Brightness once opened Volume, and that may not come back.
+    private static func clicks(_ model: SettingsModel) {
+        let size = NSSize(width: 440, height: 275)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: PadPicture(fingers: []).frame(width: size.width, height: size.height).environmentObject(model))
+        window.orderBack(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        var wrong: [String] = []
+        // From the bottom left corner, the way AppKit counts.
+        let spots: [(PadPart, CGFloat, CGFloat)] = [(.right, 418, 100), (.left, 22, 100), (.bottom, 220, 24), (.left, 12, 20), (.right, 430, 200), (.left, 30, 200)]
+        for (part, x, y) in spots {
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                window.sendEvent(event)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+            }
+            if model.part != part { wrong.append("\(part) at \(Int(x)),\(Int(y)) gave \(model.part)") }
+        }
+        window.orderOut(nil)
+        print(wrong.isEmpty ? "  a click on every edge opens that edge (\(spots.count) clicks)" : "  CLICKS WENT WRONG: \(wrong.joined(separator: "; "))")
     }
 }

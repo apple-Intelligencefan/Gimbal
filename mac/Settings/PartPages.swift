@@ -52,7 +52,7 @@ struct GadgetEditor: View {
         }
         .font(.system(size: 12, weight: .semibold))
         .padding(.horizontal, 10).frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.07)))
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Ink.veil.opacity(0.07)))
         .help(gadget.line)
     }
 
@@ -212,29 +212,8 @@ struct WidgetsPage: View {
                     SwitchRow(title: "Every Space", line: "The same widgets on every desktop.", on: widgets.everySpace)
                 }
             }
-            HStack {
-                GroupTitle("On Your Desktop")
-                Spacer()
-                Text("Drag a widget to move it. Right click it for more.").font(.system(size: 11.5)).foregroundColor(Ink.muted)
-            }
-            Plate(padding: 12) {
-                VStack(spacing: 6) {
-                    if model.config.parts.widgets.items.isEmpty {
-                        Text("No widgets yet. Add some below.").font(.system(size: 12)).foregroundColor(Ink.muted).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ForEach(widgets.items) { item in
-                        HStack(spacing: 10) {
-                            Image(systemName: item.wrappedValue.gadget.symbol).foregroundColor(model.hot).frame(width: 20)
-                            Text(item.wrappedValue.gadget.title).font(.system(size: 13, weight: .medium)).foregroundColor(Ink.sand)
-                            Spacer()
-                            Picker("Size", selection: item.size) { ForEach(GadgetSize.allCases) { Text($0.title).tag($0) } }
-                                .labelsHidden().pickerStyle(.segmented).frame(width: 200)
-                            Button { model.config.parts.widgets.items.removeAll { $0.id == item.wrappedValue.id } } label: { Image(systemName: "xmark") }
-                                .buttonStyle(.plain).foregroundColor(Ink.muted).accessibilityLabel("Remove")
-                        }
-                    }
-                }
-            }
+            GroupTitle("On Your Desktop")
+            DesktopMap()
             GroupTitle("Add A Widget")
             Picker("Group", selection: $group) { ForEach(GadgetGroup.allCases) { Text($0.rawValue).tag($0) } }.labelsHidden().pickerStyle(.segmented)
             LazyVGrid(columns: columns, spacing: 12) {

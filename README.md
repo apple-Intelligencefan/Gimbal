@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="112" alt=""></p>
 <h1 align="center">Gimbal</h1>
-<p align="center">One launcher, ten small apps for your Mac or PC. Add the ones you like. What you do not add uses nothing.</p>
+<p align="center">One launcher, eleven small apps for your Mac or PC. Add the ones you like. What you do not add uses nothing.</p>
 
 <p align="center">
 <a href="https://github.com/apple-Intelligencefan/Gimbal/releases/latest/download/Gimbal-Mac.pkg"><img src="docs/download-mac.png" width="380" alt="Download Gimbal for Mac"></a>
@@ -61,9 +61,22 @@ Windows asks this because Gimbal has no paid certificate. Only say yes to a file
 | **Wallpapers** | Drawn by Gimbal itself, sharp on every screen | ✓ | ✓ |
 | **Menu Bar** | Small live figures in the menu bar | ✓ | |
 | **Files** | A fast file browser with two panes and a command list | ✓ | |
+| **Color Scan** | Hold something up to the camera: its color flows over your screen, and the code is copied | ✓ | |
 | **Cargo** | Says what every file on your Mac is for, cleans up fast, and packs what Claude made for a new Mac | ✓ | |
 
 Every app has its own tab with its own settings, and its own switch.
+
+### Draw To Open
+
+Hold the key, draw a letter in the middle of the pad, and let go. A C opens Claude, an S opens Spotify, or whatever you choose. 36 letters and figures are ready to pick, or draw your own.
+
+<p align="center"><img src="docs/draw.jpg" width="820" alt="The ready-made drawings, with every letter of the alphabet"></p>
+
+### Color Scan
+
+Hold a sweater, a book or a leaf in front of the camera of your Mac. The screen lights it up, and then turns into exactly that color, with the code ready to paste.
+
+<p align="center"><img src="docs/color-hold.jpg" width="405" alt="Color Scan looking at something red"> <img src="docs/color-result.jpg" width="405" alt="The whole screen in the scanned color, with its code"></p>
 
 ### Cargo
 
@@ -77,7 +90,12 @@ Hold ⌘ and press on a row, and the choice glides down slowly by itself until y
 - **Trackpad and brightness on a Mac** use private parts of macOS, because there are no public ones. A macOS update can break them.
 - **Permission:** the trackpad app watches for one key. On a Mac that needs Accessibility, and macOS asks for it again after an update, because there is no paid certificate.
 - **Private:** Gimbal has no account and sends nothing about you. It looks at this page for a new version, and the ping widget pings the address you choose. Switch updates off under About.
+- **Color Scan** needs the camera, asks for it once, and never keeps a picture. A camera is no measuring device: for paint or print, check the color against a real sample.
 - **Cargo** only ever moves things to the Trash. Keys and logins stay out of a pack unless you ask for them.
+
+## Tell What You Think
+
+Use the Feedback page in Gimbal, or [open an issue](https://github.com/apple-Intelligencefan/Gimbal/issues/new). Everything people sent is in the [feedback folder](https://github.com/apple-Intelligencefan/Gimbal/tree/feedback/feedback).
 
 ## Build It Yourself
 

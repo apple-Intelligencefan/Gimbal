@@ -5,7 +5,7 @@ enum GB {
     static let agentID = "local.gimbal.agent"
     static let settingsID = "local.gimbal.settings"
     /// Both come from the app's Info.plist, which build.sh fills in.
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? News.newest?.version ?? "0"
     /// The computer that has newer versions. Empty means this copy never looks for updates.
     static let updateHost = Bundle.main.object(forInfoDictionaryKey: "GimbalUpdateHost") as? String ?? ""
     /// The public version gets finished apps from GitHub. A copy you build yourself can use your own server.
@@ -21,6 +21,7 @@ enum GB {
     static let partsID = "local.gimbal.parts"
     static let filesID = "local.gimbal.files"
     static let cargoID = "local.gimbal.cargo"
+    static let colorsID = "local.gimbal.colors"
     static let partsStatus = Notification.Name("local.gimbal.parts-status")
 }
 
@@ -111,6 +112,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     var symbol: String { info.1 }
     var group: ActionGroup { info.2 }
     var needsValue: Bool { group == .custom }
+    /// Things for a music or video app. Their value can be the app they are for.
+    var isPlayer: Bool { self == .playPause || self == .nextTrack || self == .previousTrack || seconds != nil }
 
     /// How far a jump in the music or a video goes.
     var seconds: Double? {
@@ -185,6 +188,7 @@ struct PadAction: Codable, Equatable {
         case .shortcut:
             return value.isEmpty ? "Choose A Shortcut" : value
         default:
+            if kind.isPlayer, let player = PlayerChoice(rawValue: value) { return "\(kind.title), \(player.title)" }
             return kind.title
         }
     }
@@ -299,7 +303,7 @@ struct PadLayout: Codable, Equatable, Identifiable {
     var right = SliderSlot(.volume)
     var bottom = SliderSlot(.off)
     /// Which starting set this layout already got. An older file has none. See `Store.upgrade`.
-    var starter: Int = 1
+    var starter: Int = 2
     var buttons: [PadButton] = []
     var shapes: [PadShape] = []
     /// App layouts can also use the shapes of the Everywhere layout.
@@ -414,6 +418,10 @@ struct Switches: Codable, Equatable {
     var buttons = true
     var holdButtons = true
     var shapes = true
+    /// A drawing waits until you let go of the key.
+    var onRelease = true
+    /// The drawing that comes closest wins, also when it is not very close.
+    var closest = true
     var twoFingerTap = false
     // Behaviour
     var appLayouts = true
@@ -429,11 +437,15 @@ struct Switches: Codable, Equatable {
     var trail = true
     var results = true
     var animations = true
+    /// What you drew turns into the app that opens.
+    var opening = true
     // Battery and system
     var restOnLowBattery = false
     var menuBarIcon = true
     var openAtLogin = false
     var autoUpdate = true
+    /// A notification when a new version is on its way, and when it is there.
+    var updateNotes = true
 }
 
 enum ThemeName: String, Codable, CaseIterable, Identifiable {
@@ -482,6 +494,14 @@ struct Look: Codable, Equatable {
     var opacity: Double = 0.94
     var dots: Bool = true
     var labels: Bool = true
+    var drawing: DrawingStyle = .clean
+}
+
+/// What you see after drawing something.
+enum DrawingStyle: String, Codable, CaseIterable, Identifiable {
+    case clean, mine
+    var id: String { rawValue }
+    var title: String { self == .clean ? "The Clean Drawing" : "My Own Line" }
 }
 
 struct Feel: Codable, Equatable {
@@ -508,6 +528,10 @@ struct Config: Codable, Equatable {
     var quietApps: [String] = []
     var layouts: [PadLayout] = [PadLayout.everywhere]
     var parts = PartSettings()
+    /// Light, dark or a color, for everything and for one part.
+    var skin = Skin()
+    var skins: [String: Skin] = [:]
+    var players = PlayerSettings()
 
     func layout(for app: String?) -> PadLayout {
         let base = layouts.first { $0.id == PadLayout.everywhereID } ?? PadLayout.everywhere

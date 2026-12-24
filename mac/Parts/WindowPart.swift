@@ -273,7 +273,7 @@ final class WindowPart: NSObject, PartHost {
             if panel.frame != frame { panel.setFrame(frame, display: true, animate: Theme.shared.motion) }
             return
         }
-        let panel = GlassPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1))
+        let panel = GlassPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1), place: .windows)
         panel.ignoresMouseEvents = true
         panel.show(PreviewView())
         panel.setFrame(frame, display: true)
@@ -296,7 +296,7 @@ final class WindowPart: NSObject, PartHost {
             return
         }
         guard let window = AXWindow.front(), let now = window.frame, let screen = WindowPart.screen(for: now) else { return }
-        let panel = GlassPanel(level: .popUpMenu, takesKeys: true)
+        let panel = GlassPanel(level: .popUpMenu, takesKeys: true, place: .windows)
         panel.onEscape = { [weak self] in self?.closeGrid() }
         panel.show(GridView(title: window.title) { [weak self] unit in
             guard let self = self else { return }
@@ -591,7 +591,7 @@ struct GridView: View {
                             let on = chosen.map { $0.x.contains(x) && $0.y.contains(y) } ?? false
                             let d = min(w, h) * (on ? 0.86 : 0.42)
                             let spot = CGRect(x: (CGFloat(x) + 0.5) * w - d / 2, y: (CGFloat(y) + 0.5) * h - d / 2, width: d, height: d)
-                            context.fill(Path(ellipseIn: spot), with: .color(on ? theme.hot : Color.white.opacity(0.22)))
+                            context.fill(Path(ellipseIn: spot), with: .color(on ? theme.hot : Ink.veil.opacity(0.22)))
                         }
                     }
                 }

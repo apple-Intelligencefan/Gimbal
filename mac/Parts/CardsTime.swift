@@ -35,7 +35,7 @@ struct ClockCard: View {
                     let d: CGFloat = big ? 4.6 : 2
                     let p = at(Double(i) / 60, r - 5)
                     let past = Double(i) <= minute
-                    let color = big ? Ink.sand : (past ? theme.hot : Color.white.opacity(0.2))
+                    let color = big ? Ink.sand : (past ? theme.hot : Ink.veil.opacity(0.2))
                     context.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)), with: .color(color))
                 }
                 func hand(_ turn: Double, _ long: CGFloat, _ wide: CGFloat, _ color: Color) {
@@ -87,7 +87,7 @@ struct FlipCard: View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(0.18), location: 0), .init(color: Color.white.opacity(0.08), location: 0.5),
+                    .init(color: Ink.veil.opacity(0.18), location: 0), .init(color: Ink.veil.opacity(0.08), location: 0.5),
                     .init(color: Color.black.opacity(0.22), location: 0.5), .init(color: Color.black.opacity(0.08), location: 1),
                 ], startPoint: .top, endPoint: .bottom))
             Text(text).font(.system(size: size == .small ? 44 : 84, weight: .bold, design: .rounded).monospacedDigit())
@@ -312,7 +312,7 @@ struct YearCard: View {
                     for i in 0..<all {
                         let x = (CGFloat(i % columns) + 0.5) * gap, y = (CGFloat(i / columns) + 0.5) * gap
                         let now = i + 1 == day
-                        let color = now ? theme.hot : (i + 1 < day ? Ink.sand.opacity(0.8) : Color.white.opacity(0.17))
+                        let color = now ? theme.hot : (i + 1 < day ? Ink.sand.opacity(0.8) : Ink.veil.opacity(0.17))
                         let wide = now ? gap * 0.95 : d
                         context.fill(Path(ellipseIn: CGRect(x: x - wide / 2, y: y - wide / 2, width: wide, height: wide)), with: .color(color))
                     }
@@ -406,7 +406,7 @@ struct DaylightCard: View {
             for i in 0..<count {
                 let t = Double(i) / Double(count - 1), p = at(t)
                 let past = t <= part
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 1.7, y: p.y - 1.7, width: 3.4, height: 3.4)), with: .color(past ? theme.warm : Color.white.opacity(0.2)))
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 1.7, y: p.y - 1.7, width: 3.4, height: 3.4)), with: .color(past ? theme.warm : Ink.veil.opacity(0.2)))
             }
             if part >= 0 && part <= 1 {
                 let p = at(part)

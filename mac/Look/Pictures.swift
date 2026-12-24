@@ -10,14 +10,14 @@ enum Pictures {
         return words[i + 1]
     }
 
-    static func save<V: View>(_ name: String, _ width: CGFloat, _ height: CGFloat, wait: Double = 0.7, _ view: V) {
+    static func save<V: View>(_ name: String, _ width: CGFloat, _ height: CGFloat, wait: Double = 0.7, dark: Bool = true, _ view: V) {
         guard let folder = folder else { return }
-        let host = NSHostingView(rootView: view.frame(width: width, height: height).environment(\.colorScheme, .dark))
+        let host = NSHostingView(rootView: view.frame(width: width, height: height).environment(\.colorScheme, dark ? .dark : .light))
         // Far outside every display.
         let window = NSWindow(
             contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.backgroundColor = Palette.ink
         window.contentView = host
         window.orderBack(nil)

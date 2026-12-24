@@ -70,7 +70,7 @@ final class ClipPart: NSObject, PartHost {
         model.search = ""
         model.kind = nil
         model.chosen = 0
-        let new = GlassPanel(level: .popUpMenu, takesKeys: true)
+        let new = GlassPanel(level: .popUpMenu, takesKeys: true, place: .clipboard)
         new.onEscape = { [weak self] in self?.close() }
         new.show(PopIn(above: false) { ClipView(model: model, part: self) }.padding(24))
         let size = NSSize(width: 668, height: 488)
@@ -168,7 +168,7 @@ struct ClipView: View {
             .padding(.horizontal, 16).padding(.bottom, 10)
             HStack(spacing: 0) {
                 rows(list).frame(width: 330)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                Rectangle().fill(Ink.veil.opacity(0.08)).frame(width: 1)
                 detail(chosen).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 14) {

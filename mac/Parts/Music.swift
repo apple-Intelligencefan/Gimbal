@@ -25,6 +25,7 @@ final class Music: ObservableObject {
     @Published private(set) var track: Track?
     @Published private(set) var cover: NSImage?
     private var coverOf = ""
+    private var choice: PlayerChoice { Stage.shared.config.players.forCards }
 
     init() {
         // The players only tell about a new song or a pause, so Gimbal remembers its own jumps.
@@ -47,6 +48,8 @@ final class Music: ObservableObject {
     }
 
     private func heard(_ info: [AnyHashable: Any], spotify: Bool) {
+        // With an app of your choice, another one that plays does not take over the card.
+        if let only = choice.app, only != (spotify ? "com.spotify.client" : "com.apple.Music") { return }
         let state = info["Player State"] as? String ?? ""
         guard state != "Stopped", let title = info["Name"] as? String else {
             track = nil
@@ -95,10 +98,10 @@ final class Music: ObservableObject {
     }
 
     func toggle() {
-        Synth.special(16)
+        Media.press(.toggle, choice)
     }
 
-    func skip(_ seconds: Int) { Media.skip(Double(seconds)) }
+    func skip(_ seconds: Int) { Media.skip(Double(seconds), choice) }
 
     /// `part` is 0 at the start of the song and 1 at the end.
     func go(to part: Double) {
@@ -106,11 +109,11 @@ final class Music: ObservableObject {
         Media.go(to: min(1, max(0, part)) * track.length, in: track.app)
     }
 
-    func next() { Synth.special(17) }
-    func back() { Synth.special(18) }
+    func next() { Media.press(.next, choice) }
+    func back() { Media.press(.back, choice) }
 
     func openPlayer() {
-        let id = track?.app ?? "com.spotify.client"
+        let id = track?.app ?? choice.app ?? "com.spotify.client"
         let spare = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music")
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) ?? spare else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)

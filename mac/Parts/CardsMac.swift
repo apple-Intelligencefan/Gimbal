@@ -315,10 +315,10 @@ struct GlassSlider: View {
     var body: some View {
         GeometryReader { box in
             ZStack(alignment: .leading) {
-                Capsule(style: .circular).fill(Color.white.opacity(0.1))
+                Capsule(style: .circular).fill(Ink.veil.opacity(0.1))
                 Capsule(style: .circular).fill(LinearGradient(colors: [theme.warm, theme.hot], startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(box.size.height, box.size.width * CGFloat(value)))
-                Capsule(style: .circular).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                Capsule(style: .circular).strokeBorder(LinearGradient(colors: [Ink.veil.opacity(0.5), Ink.veil.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 Image(systemName: symbol).font(.system(size: 13, weight: .bold)).foregroundColor(Ink.sand).padding(.leading, 11)
             }
             .contentShape(Capsule(style: .circular))

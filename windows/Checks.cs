@@ -25,6 +25,8 @@ namespace Gimbal {
         public static int Run(string path) {
             Try("settings", Settings);
             Try("shapes", Shapes);
+            Try("letters", Letters);
+            Try("new pages", Fresh);
             Try("pad", Pad);
             Try("keys", ShortCuts);
             Try("updates", Updates);
@@ -50,6 +52,38 @@ namespace Gimbal {
             Expect(Store.Read("{}").Pad.Key == "rightCtrl" && Store.Read("{\"Pad\":null,\"Added\":[\"nonsense\"],\"On\":[\"dock\"]}").On.Count == 0, "a half file gives something usable");
             Expect(Store.Read("{\"Dock\":{\"Size\":9000}}").Dock.Size == 96, "sizes stay between their limits");
             Expect(!new Config().On.Any() && !new Config().Added.Any(), "a fresh Gimbal has everything off");
+        }
+
+        static void Letters() {
+            var letters = Library.All.Where(a => a.name.Length == 1).Select(a => Library.Shape(a.name, new PadAction("search"))).ToList();
+            Expect(letters.Count == 26 && Library.All.Select(a => a.name).Distinct().Count() == Library.All.Length, "every letter is there");
+            var templates = Recognizer.Templates(letters);
+            var random = new Random(8);
+            double Roll(double a, double b) => a + (b - a) * random.NextDouble();
+            int right = 0, all = 0;
+            foreach (var one in letters) for (var n = 0; n < 12; n++) {
+                double turn = Roll(-0.14, 0.14), big = Roll(0.4, 1), wide = Roll(0.8, 1.25);
+                var line = Recognizer.Unpack(one.Samples[0]).Select(q => {
+                    double x = (q.X - 0.5) * wide * big, y = (q.Y - 0.5) * big;
+                    return new Pt(0.5 + x * Math.Cos(turn) - y * Math.Sin(turn) + Roll(-0.006, 0.006), 0.5 + x * Math.Sin(turn) + y * Math.Cos(turn) + Roll(-0.006, 0.006));
+                }).ToList();
+                all++;
+                if (Recognizer.Match(line, templates, 0.5, true)?.Name == one.Name) right++;
+            }
+            Expect(right > all * 0.95, "reads drawn letters, " + right + " of " + all);
+            var pair = Recognizer.Pair(Recognizer.Unpack(letters[2].Samples[0]), Recognizer.Unpack(letters[14].Samples[0]));
+            Expect(pair.from.Count == pair.to.Count && pair.from.Count > 20, "one drawing can turn into another");
+        }
+
+        static void Fresh() {
+            Expect(WhatsNew.All[0].version == About.Version, "this version has its news");
+            Expect(Feedback.Link("Idea", "More & more + #1", "a=b\n&title=x", "Gimbal 1").StartsWith("https://github.com/apple-Intelligencefan/Gimbal/issues/new?title=Idea%3A%20More%20%26%20more%20%2B%20%231&body=a%3Db%0A%26title%3Dx"), "feedback arrives the way you wrote it");
+            var end = DesktopMap.Settle(5000, -40, "small", new Size(1440, 860));
+            Expect(end.X == 1440 - 164 && end.Y == 0, "a widget stays on the screen");
+            Expect(DesktopMap.Settle(131, 149, "small", new Size(1440, 860)) == new Point(140, 140), "a widget lines up");
+            Expect(Music.Mine("spotify", "SpotifyAB.SpotifyMusic_zpdn!Spotify") && Music.Mine("applemusic", "AppleInc.AppleMusicWin") && !Music.Mine("spotify", "Chrome"), "finds the app you chose");
+            var c = Store.Now;
+            foreach (var skin in new[] { "light", "color", "system", "dark" }) { c.Skin = skin; Look.Use(c); Expect(Math.Abs(Look.Bright(Look.Sand) - Look.Bright(Look.Ink)) > 0.35, "letters can be read in " + skin); }
         }
 
         static void Shapes() {
@@ -98,6 +132,25 @@ namespace Gimbal {
             foreach (var a in Actions.All) Expect(a.Title != "" && a.Glyph != "", a.Id + " has a name and a picture");
             Expect(Actions.All.Select(a => a.Id).Distinct().Count() == Actions.All.Length, "every action has its own name");
             foreach (var s in Starter.Shapes()) Expect(Actions.Of(s.Action.Kind).Id == s.Action.Kind, s.Name + " does something that exists");
+            // A drawing waits for the key, and a tap takes it back.
+            var done = new List<string>();
+            Actions.Instead = a => done.Add(a.Kind);
+            var pad = new PadEngine(new PadSettings());
+            string formed = null;
+            pad.Form = (line, shape) => formed = shape.Name;
+            void Draw(params double[] c) { for (var i = 0; i <= 20; i++) pad.Frame(new List<Finger> { new Finger { Id = 1, X = c[0] + (c[2] - c[0]) * i / 20, Y = c[1] + (c[3] - c[1]) * i / 20 } }); pad.Frame(new List<Finger>()); }
+            Draw(0.5, 0.35, 0.5, 0.65);
+            Expect(formed == "Line Up" && pad.Ready != null && done.Count == 0, "a drawing waits for the key");
+            pad.Release();
+            Expect(done.SequenceEqual(new[] { "taskView" }) && pad.Ready == null, "letting go runs it once");
+            Draw(0.3, 0.5, 0.7, 0.5);
+            Draw(0.5, 0.5, 0.5, 0.5);
+            pad.Release();
+            Expect(done.Count == 1, "a tap takes it back");
+            pad.Set.OnRelease = false;
+            Draw(0.3, 0.5, 0.7, 0.5);
+            Expect(done.Count == 2 && done[1] == "forward", "or it runs at once, when you want that");
+            Actions.Instead = null;
             foreach (var b in set.Row1) Expect(Actions.Of(b.Tap.Kind).Id == b.Tap.Kind && Actions.Of(b.Hold.Kind).Id == b.Hold.Kind, "buttons do something that exists");
         }
 
@@ -221,12 +274,21 @@ namespace Gimbal {
             first.Close();
             Store.Now.Added.Clear(); Store.Now.On.Clear();
             foreach (var p in PartInfo.All) { Store.Now.Added.Add(p.Id); Store.Now.On.Add(p.Id); }
-            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about" }) {
+            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about", "news", "feedback" }) {
                 var w = new Launcher();
                 w.Open(id);
                 Save(dir, "page-" + id, (FrameworkElement)w.Content, 1040, id == "trackpad" ? 1500 : 760);
                 w.Close();
             }
+            Store.Now.Welcomed = true;
+            Store.Now.SeenNews = "";
+            foreach (var skin in new[] { "light", "color" }) {
+                Store.Now.Skin = skin;
+                Look.Use(Store.Now);
+                foreach (var id in new[] { "apps", "widgets" }) { var w = new Launcher(); w.Open(id); Save(dir, "page-" + id + "-" + skin, (FrameworkElement)w.Content, 1040, 900); w.Close(); }
+            }
+            Store.Now.Skin = "dark";
+            Look.Use(Store.Now);
             var s = new SetupWindow();
             s.Show_.Time = 7.3;
             Save(dir, "setup", (FrameworkElement)s.Content, 620, 620);
@@ -242,6 +304,9 @@ namespace Gimbal {
             Save(dir, "widgets-large", tall, 1160, 760);
             var pad = new PadEngine(Store.Now.Pad);
             Save(dir, "pad", new PadView(pad) { Width = 420, Height = 262 }, 460, 300);
+            var drawn = new PadView(pad) { Width = 420, Height = 262 };
+            drawn.Form(Library.Points("a 0.5 0.5 0.13 0.2 58 300"), Library.Shape("C", new PadAction("search")));
+            Save(dir, "pad-drawn", drawn, 460, 300);
             var walls = new WrapPanel { Width = 1000 };
             foreach (var one in Walls.Styles) walls.Children.Add(new Image { Source = Walls.Paint(one.id, Walls.Colors[walls.Children.Count % Walls.Colors.Length].id, 480, 270), Width = 240, Height = 135, Margin = new Thickness(5) });
             Save(dir, "wallpapers", walls, 1000, 450);

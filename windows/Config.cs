@@ -59,6 +59,8 @@ namespace Gimbal {
     public sealed class PadSettings {
         public string Key = "rightCtrl";
         public double Delay = 0.08, Edge = 0.13, Row = 0.2, HoldTime = 0.45, Strictness = 0.5, Scale = 1;
+        /// <summary>A drawing waits until you let go of the key, the closest one wins, and it turns into a clean one.</summary>
+        public bool OnRelease = true, Closest = true, Clean = true;
         public bool Freeze = true, Latch = true, Sounds, Trail = true, Shapes = true, Buttons = true, Display = true, WholePad = true;
         /// <summary>auto uses the trackpad if there is one, and the mouse otherwise.</summary>
         public string Input = "auto";
@@ -128,7 +130,16 @@ namespace Gimbal {
     public sealed class Config {
         public int Version = 1;
         public bool Welcomed, Dots = true, Motion = true, StartWithWindows = true, AutoUpdate = true;
+        public bool UpdateNotes = true;
+        /// <summary>The version whose news you saw.</summary>
+        public string SeenNews = "";
         public string Theme = "ember", CustomHex = "E5402B";
+        /// <summary>dark, light, system (like Windows) or color, with its own color.</summary>
+        public string Skin = "dark", SkinHex = "143B4A";
+        /// <summary>auto is whatever plays.</summary>
+        public string Player = "auto";
+        /// <summary>When this changes, everything has to be drawn again.</summary>
+        public string LookKey() => Theme + CustomHex + Skin + SkinHex + (Skin == "system" ? Gimbal.Look.SystemLight() : false);
         public double Glass = 0.86;
         /// <summary>Apps that were added, and the ones that are switched on.</summary>
         public List<string> Added = new List<string>(), On = new List<string>();

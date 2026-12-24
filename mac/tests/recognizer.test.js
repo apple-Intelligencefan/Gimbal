@@ -121,4 +121,29 @@ for (const [rough, least, worst] of [[.6, 99, 97], [1, 97, 93], [1.4, 91, 80]]) 
 }
 let fired = 0; for (let i = 0; i < 600; i++) if (match(scribble(), T, .5)) fired++;
 if (fired > 120) bad++; console.log(`${fired > 120 ? 'FAILED' : 'ok    '} scribbles that ran something: ${fired} of 600`);
+
+// The ready made drawings, read from the app itself, with "the closest one wins".
+const text = require('fs').readFileSync(__dirname + '/../Shared/ShapeLibrary.swift', 'utf8').split('LIBRARY START')[1].split('LIBRARY END')[0];
+function recipe(r) {
+  const o = [], w = r.split(' '); const go = p => { const f = o[o.length - 1]; if (!f) { o.push(p); return; } if (hyp(p[0] - f[0], p[1] - f[1]) <= .001) return; for (let s = 1; s <= 12; s++) o.push([f[0] + (p[0] - f[0]) * s / 12, f[1] + (p[1] - f[1]) * s / 12]); };
+  for (let i = 0; i < w.length;) { if (w[i] === 'a') { const n = w.slice(i + 1, i + 7).map(Number); for (let s = 0; s <= 24; s++) { const a = (n[4] + (n[5] - n[4]) * s / 24) * Math.PI / 180, p = [n[0] + n[2] * Math.cos(a), n[1] + n[3] * Math.sin(a)]; if (s) o.push(p); else go(p); } i += 7; } else { go(w[i].split(',').map(Number)); i++; } }
+  return o;
+}
+const L = [...text.matchAll(/\("([^"]+)", "([^"]+)"\)/g)].map(m => ({ name: m[1], pts: recipe(m[2]) }));
+const near = (p, T, strict) => { const r = ranks(p, T); return r.length && r[0][1] >= .5 + .3 * strict ? r[0][0] : null; };
+// Drawn wider or narrower, bent a little, crooked, with corners cut off.
+function sloppy(pts, k) {
+  const wide = Math.exp(gauss(.18 * k)), sx = gauss(.05 * k), sy = gauss(.05 * k), a = rnd(0, 6.28), b = rnd(0, 6.28); const r = resample(pts, 90);
+  let p = r.map((q, i) => [(q[0] - .5) * wide + .5 + sx * Math.sin(a + i / 14), q[1] + sy * Math.sin(b + i / 14)]);
+  for (let n = Math.floor(rnd(0, 6) * k); n > 0; n--) p = p.map((q, i) => i && i < p.length - 1 ? [(p[i - 1][0] + q[0] + p[i + 1][0]) / 3, (p[i - 1][1] + q[1] + p[i + 1][1]) / 3] : q);
+  return finish(p, k);
+}
+for (const [title, set, least, worst] of [['letters', L.filter(l => l.name.length === 1), 95, 80], ['the whole library', L, 93, 70]]) {
+  const T2 = set.map(l => ({ name: l.name, p: prepare(l.pts, true) })), wrongs = {}; let ok = 0, low = 100, who = '';
+  for (const l of set) { let good = 0; for (let i = 0; i < 60; i++) { const m = near(sloppy(l.pts, 1), T2, .5); if (m === l.name) good++; else { const w = l.name + '→' + m; wrongs[w] = (wrongs[w] || 0) + 1; } } good = good / .6; ok += good; if (good < low) { low = good; who = l.name; } }
+  const right = ok / set.length, fine = right >= least && low >= worst; if (!fine) bad++;
+  console.log(`${fine ? 'ok    ' : 'FAILED'} ${title}, closest wins: right ${right.toFixed(1)}%, worst ${who} ${low.toFixed(0)}% | ${Object.entries(wrongs).sort((a, b) => b[1] - a[1]).slice(0, 14).map(e => e.join(' ')).join(', ')}`);
+}
+let loose = 0; const TL = L.filter(l => l.name.length === 1).map(l => ({ name: l.name, p: prepare(l.pts, true) })); for (let i = 0; i < 300; i++) if (near(scribble(), TL, .5)) loose++;
+console.log(`       scribbles that became a letter: ${loose} of 300`);
 process.exit(bad ? 1 : 0);

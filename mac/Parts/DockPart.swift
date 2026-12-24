@@ -126,16 +126,25 @@ final class DockPart: NSObject, PartHost {
     func apply(_ config: Config) {
         let new = config.parts.dock
         if model.settings != new { model.settings = new }
-        if new.hideApple { AppleDock.hide() }
+        let leaving = new.hideApple && AppleDock.hide()
+        if !new.hideApple { AppleDock.restore() }
         if panel == nil { start() }
         model.refresh()
         model.look()
+        if leaving && panel?.isVisible != true {
+            // Apple's Dock first slides away. Two Docks on top of each other never look good.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+                self?.place()
+                self?.check()
+            }
+            return
+        }
         place()
         check()
     }
 
     private func start() {
-        let new = GlassPanel(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow))))
+        let new = GlassPanel(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow))), place: .dock)
         new.show(DockView(model: model, part: self))
         panel = new
 
@@ -193,7 +202,9 @@ final class DockPart: NSObject, PartHost {
         guard let screen = NSScreen.first, let panel = panel else { return }
         model.width = screen.frame.width
         let high = CGFloat(model.settings.size) * 1.6 + 66
-        panel.setFrame(NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: high), display: true)
+        // When you keep Apple's Dock, Gimbal's stands above it and not on top of it.
+        let floor = model.settings.hideApple ? screen.frame.minY : max(screen.frame.minY, screen.visibleFrame.minY)
+        panel.setFrame(NSRect(x: screen.frame.minX, y: floor, width: screen.frame.width, height: high), display: true)
         panel.orderFrontRegardless()
         edge?.setFrame(NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: 2), display: true)
     }
@@ -202,7 +213,11 @@ final class DockPart: NSObject, PartHost {
 
     private func checkSoon() {
         checking?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.check() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            if self.model.settings.hideApple { AppleDock.hide() }
+            self.check()
+        }
         checking = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
@@ -279,9 +294,9 @@ final class DockPart: NSObject, PartHost {
     func card(_ tile: DockModel.Tile, _ spot: Spot) {
         guard let rect = spot.rect else { return }
         switch tile.kind {
-        case .gadget(let gadget): CardPopup.shared.toggle(gadget, at: rect, above: true)
+        case .gadget(let gadget): CardPopup.shared.toggle(gadget, at: rect, above: true, place: .dock)
         case .downloads:
-            CardPopup.shared.toggle("downloads", size: CGSize(width: 344, height: 344), at: rect, above: true) { DownloadsCard() }
+            CardPopup.shared.toggle("downloads", size: CGSize(width: 344, height: 344), at: rect, above: true, place: .dock) { DownloadsCard() }
         default: break
         }
     }
@@ -365,7 +380,7 @@ struct DockView: View {
                     HStack(alignment: .bottom, spacing: 0) {
                         ForEach(Array(model.groups.enumerated()), id: \.offset) { i, group in
                             if i > 0 {
-                                Capsule(style: .circular).fill(Color.white.opacity(0.2)).frame(width: 1.5, height: model.size * 0.62).padding(.bottom, model.size * 0.3)
+                                Capsule(style: .circular).fill(Ink.veil.opacity(0.2)).frame(width: 1.5, height: model.size * 0.62).padding(.bottom, model.size * 0.3)
                             }
                             row(group, centers)
                         }
@@ -537,8 +552,8 @@ struct GadgetTile: View {
             }
             .padding(.horizontal, size * 0.13)
             .frame(width: size * 2.1, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color.white.opacity(0.07)))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8))
+            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Ink.veil.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Ink.veil.opacity(0.1), lineWidth: 0.8))
         }
     }
 }

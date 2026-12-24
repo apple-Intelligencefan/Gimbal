@@ -194,6 +194,7 @@ namespace Gimbal {
                         using (var get = await web.GetStreamAsync(from + "Gimbal-" + list.Value.version + "-Windows.exe")) using (var put = File.Create(file)) await get.CopyToAsync(put);
                         if (Hash(file) != list.Value.sha) { File.Delete(file); Say("The download did not arrive whole"); return; }
                         Say("Putting " + list.Value.version + " in place");
+                        if (Store.Now.UpdateNotes) { Ui.Do(() => Hub.Tell("Updating Gimbal To " + list.Value.version, "It closes for a moment and comes back by itself.")); await Task.Delay(2500); }
                         Process.Start(new ProcessStartInfo(file, "--update") { UseShellExecute = false, WorkingDirectory = Store.Folder });
                     }
                 } catch (Exception e) {

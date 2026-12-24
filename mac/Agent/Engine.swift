@@ -40,6 +40,8 @@ final class Engine {
     private var last = Pt(x: 0, y: 0)
     private var startedAt = Date()
     private var stroke: [Pt] = []
+    /// A drawing that waits until you let go of the key.
+    private var ready: (action: PadAction, name: String)?
     private var drawing = false
     private var driver: SliderDriver?
     private var button: Int?
@@ -64,6 +66,7 @@ final class Engine {
         usesTest = Reporter.testing
         config = usesTest ? new.forTesting() : new
         display.apply(config)
+        Actions.player = config.players.forTrackpad
         refreshLayout()
         if !config.enabled { close() }
     }
@@ -136,6 +139,16 @@ final class Engine {
                 TouchReader.shared.stop()
                 return
             }
+            // Many people let go of the key while the finger is still on the pad. That drawing counts too, unless it was only a twitch.
+            if active, drawing, !latched, config.switches.onRelease, Recognizer.length(stroke) > 0.22 {
+                drawing = false
+                usedAt = Date()
+                finishStroke(released: true)
+            }
+            if ready != nil {
+                fire()
+                return
+            }
             let quick = Date().timeIntervalSince(pressedAt) < 0.28 && flags.rawValue & TriggerKey.everyBit == 0
             if config.switches.latch && quick && mayOpen {
                 if Date().timeIntervalSince(quickTapAt) < 0.5 {
@@ -196,7 +209,7 @@ final class Engine {
         }
         if flags & families != families {
             held = false
-            close()
+            if ready != nil { fire() } else { close() }
         }
     }
 
@@ -205,6 +218,7 @@ final class Engine {
         pending?.cancel()
         pending = nil
         latched = false
+        forget()
         cancelFinger()
         if active {
             active = false
@@ -376,6 +390,8 @@ final class Engine {
         case .draw: stroke = [p]
         case .none: break
         }
+        // Anything else on the pad takes the place of a drawing that waits.
+        if zone != .draw { forget() }
         if let driver = driver { display.slider(zone, driver, at: p) }
     }
 
@@ -464,6 +480,9 @@ final class Engine {
             if drawing {
                 usedAt = Date()
                 finishStroke()
+            } else {
+                // A tap takes a waiting drawing back.
+                forget()
             }
             drawing = false
         case .none:
@@ -471,19 +490,27 @@ final class Engine {
         }
     }
 
-    private func finishStroke() {
+    private func finishStroke(released: Bool = false) {
         // Work in real proportions, so a round circle on a wide trackpad stays round.
         let wide = TouchReader.shared.aspect
-        let real = stroke.map { Pt(x: $0.x * wide, y: $0.y) }
+        let drawn = stroke, real = stroke.map { Pt(x: $0.x * wide, y: $0.y) }
         stroke = []
-        guard let match = Recognizer.match(real, templates, strictness: config.feel.strictness) else {
+        ready = nil
+        guard let match = Recognizer.match(real, templates, strictness: config.feel.strictness, closest: config.switches.closest) else {
             Reporter.say("nomatch")
             Misses.keep(real)
             display.flash("No Match", symbol: "questionmark", good: false)
             return
         }
         Reporter.say("shape", ["id": match.shape.id, "name": match.shape.name])
-        perform(match.shape.action, named: match.shape.name)
+        // The pad that stays open has no key to let go of.
+        guard config.switches.onRelease, !latched, held || released, !match.shape.action.isEmpty else {
+            perform(match.shape.action, named: match.shape.name)
+            return
+        }
+        feedback()
+        ready = (match.shape.action, match.shape.name)
+        display.form(drawn, into: match.shape, wide: wide)
     }
 
     private func liftSeveral() {
@@ -504,7 +531,24 @@ final class Engine {
         drawing = false
         stroke = []
         zone = .none
-        display.fadeSoon()
+        if ready == nil { display.fadeSoon() }
+    }
+
+    /// The key went up: what you drew happens now, and turns into the app it opens.
+    private func fire() {
+        guard let now = ready else { return }
+        ready = nil
+        close()
+        feedback()
+        if config.switches.sounds { NSSound(named: "Tink")?.play() }
+        display.release()
+        if Reporter.runsActions { Actions.run(now.action) }
+    }
+
+    private func forget() {
+        guard ready != nil else { return }
+        ready = nil
+        display.drop()
     }
 
     private func perform(_ action: PadAction, named name: String? = nil) {

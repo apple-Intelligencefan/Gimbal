@@ -30,7 +30,7 @@ struct WallPicture: View {
 
     var body: some View {
         ZStack {
-            Color.white.opacity(0.06)
+            Ink.veil.opacity(0.06)
             if let image = image ?? WallThumbs.shared.known(wall) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
         }
         .aspectRatio(1.6, contentMode: .fit)
@@ -98,7 +98,7 @@ struct WallpapersPage: View {
         return VStack(alignment: .leading, spacing: 6) {
             Button { model.config.parts.wallpapers.current = wall.text } label: {
                 WallPicture(wall: wall).id(wall).clipShape(shape)
-                    .overlay(shape.strokeBorder(chosen ? model.hot : Color.white.opacity(0.18), lineWidth: chosen ? 3 : 1))
+                    .overlay(shape.strokeBorder(chosen ? model.hot : Ink.veil.opacity(0.18), lineWidth: chosen ? 3 : 1))
                     .contentShape(shape)
             }
             .buttonStyle(.plain).accessibilityLabel(wall.title).accessibilityAddTraits(chosen ? .isSelected : [])

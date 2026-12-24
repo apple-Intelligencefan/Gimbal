@@ -122,7 +122,7 @@ struct DiskView: View {
             ZStack(alignment: .topLeading) {
                 shape.fill(LinearGradient(
                     colors: [theme.hot.opacity(0.85 - rank * 0.65), theme.warm.opacity(0.55 - rank * 0.4)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 0.8)
+                shape.strokeBorder(Ink.veil.opacity(0.25), lineWidth: 0.8)
                 if frame.width > 70 && frame.height > 36 {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(part.name).font(.system(size: 12, weight: .bold)).lineLimit(1).truncationMode(.middle)
@@ -245,7 +245,7 @@ struct TwinsView: View {
                             VStack(spacing: 0) {
                                 ForEach(group) { item in FileRow(item: item, on: keepOne(group, item.url)) }
                             }
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.veil.opacity(0.06)))
                         }
                     }
                 }

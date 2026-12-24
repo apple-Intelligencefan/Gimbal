@@ -211,7 +211,7 @@ enum Recognizer {
         return max(0, 1 - best / (0.32 + 0.10 * min(b.length, 4)))
     }
 
-    static func match(_ stroke: [Pt], _ templates: [Template], strictness: Double) -> Match? {
+    static func match(_ stroke: [Pt], _ templates: [Template], strictness: Double, closest: Bool = false) -> Match? {
         guard let mine = prepare(stroke) else { return nil }
         var ranked: [Match] = []
         for template in templates {
@@ -219,6 +219,10 @@ enum Recognizer {
             ranked.append(Match(shape: template.shape, score: top))
         }
         ranked.sort { $0.score > $1.score }
+        if closest {
+            guard let first = ranked.first, first.score >= 0.5 + 0.3 * strictness else { return nil }
+            return first
+        }
         guard let first = ranked.first, first.score >= 0.75 + 0.16 * strictness else { return nil }
         // When two shapes are nearly as likely, do nothing instead of guessing.
         if ranked.count > 1 && first.score - ranked[1].score < 0.03 + 0.05 * strictness { return nil }
@@ -234,6 +238,36 @@ enum Recognizer {
             }
         }
         return nil
+    }
+
+    /// Two lines with the same number of points, so that one can turn into the other without crossing itself.
+    /// A round shape may start anywhere, so the start that is nearest is used.
+    static func pair(_ from: [Pt], _ to: [Pt]) -> (from: [Pt], to: [Pt]) {
+        let a = resample(from), b = resample(to)
+        guard a.count == count, b.count == count, let first = b.first, let last = b.last else { return (from, from) }
+        let mine = form(a, closed: false).points, clean = form(b, closed: false).points
+        let size = box(b)
+        guard hypot(first.x - last.x, first.y - last.y) < 0.12 * max(size.x, size.y) else { return (a, b) }
+        var best = (Double.infinity, 0, false)
+        for back in [false, true] {
+            for shift in 0..<count {
+                var sum = 0.0
+                for i in 0..<count {
+                    let k = back ? (shift - i + 2 * count) % count : (shift + i) % count
+                    sum += hypot(mine[i].x - clean[k].x, mine[i].y - clean[k].y)
+                }
+                if sum < best.0 { best = (sum, shift, back) }
+            }
+        }
+        return (a, (0..<count).map { b[best.2 ? (best.1 - $0 + 2 * count) % count : (best.1 + $0) % count] })
+    }
+
+    /// The same line without the trembling, for people who like to see their own.
+    static func smooth(_ pts: [Pt]) -> [Pt] {
+        var out = resample(pts)
+        guard out.count == count else { return pts }
+        for _ in 0..<3 { out = calm(out) }
+        return out
     }
 
     private static func rotate(_ pts: [Pt], _ angle: Double) -> [Pt] {
@@ -305,7 +339,18 @@ enum StarterShapes {
         return Pt(x: 0.5 + 0.4 * cos(a), y: 0.5 + 0.4 * sin(a))
     }
 
+    /// C opens Claude, if this Mac has it.
+    static var claude: PadShape? {
+        let app = "/Applications/Claude.app"
+        guard FileManager.default.fileExists(atPath: app), let c = ShapeLibrary.drawing("C") else { return nil }
+        return PadShape(name: "C", samples: [c.points], action: PadAction(.open, app))
+    }
+
     static var all: [PadShape] {
+        basic + [claude].compactMap { $0 }
+    }
+
+    private static var basic: [PadShape] {
         [
             PadShape(name: "Circle", samples: [circle], action: PadAction(.appWindows)),
             PadShape(name: "Line Up", samples: [path([(0.5, 0.1), (0.5, 0.9)])], action: PadAction(.missionControl)),

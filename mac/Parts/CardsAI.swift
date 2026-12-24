@@ -115,7 +115,7 @@ struct AICard: View {
 
     private func chat(_ chat: AIUsage.Chat) -> some View {
         HStack(spacing: 7) {
-            Circle().fill(chat.state == .busy ? theme.hot : chat.state == .idle ? Ink.sand.opacity(0.6) : Color.white.opacity(0.15)).frame(width: 6, height: 6)
+            Circle().fill(chat.state == .busy ? theme.hot : chat.state == .idle ? Ink.sand.opacity(0.6) : Ink.veil.opacity(0.15)).frame(width: 6, height: 6)
             Text(chat.name).loud(11.5).lineLimit(1)
             Spacer(minLength: 4)
             Text(Glance.short(chat.tokens)).quiet(11)

@@ -146,9 +146,9 @@ namespace Gimbal {
         }
 
         public static void Dark(IntPtr window) {
-            int on = 1;
+            int on = Look.Light ? 0 : 1;
             DwmSetWindowAttribute(window, 20, ref on, 4);
-            int color = 0x000A0B0E;
+            int color = Look.Ink.R | Look.Ink.G << 8 | Look.Ink.B << 16;
             DwmSetWindowAttribute(window, 35, ref color, 4);
         }
     }

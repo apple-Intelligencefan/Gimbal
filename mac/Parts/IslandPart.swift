@@ -34,7 +34,7 @@ final class IslandPart: NSObject, PartHost {
         if model.settings != new { model.settings = new }
         if !new.tabs.contains(model.tab), let first = new.tabs.first { model.tab = first }
         if panel == nil {
-            let made = GlassPanel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2), takesKeys: true)
+            let made = GlassPanel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2), takesKeys: true, place: .island)
             made.onEscape = { [weak self] in self?.close() }
             made.show(IslandView(model: model, part: self))
             panel = made
@@ -379,7 +379,7 @@ struct IslandOpen: View {
                         Image(systemName: tab.symbol).font(.system(size: 12, weight: .semibold))
                             .foregroundColor(chosen ? Ink.back : Ink.muted)
                             .frame(width: 30, height: 24)
-                            .background(Capsule(style: .circular).fill(chosen ? theme.hot : Color.white.opacity(0.06)))
+                            .background(Capsule(style: .circular).fill(chosen ? theme.hot : Ink.veil.opacity(0.06)))
                             .contentShape(Capsule(style: .circular))
                     }
                     .buttonStyle(.plain).help(tab.title).accessibilityLabel(tab.title)

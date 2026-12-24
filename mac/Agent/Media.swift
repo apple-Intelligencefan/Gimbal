@@ -28,13 +28,55 @@ enum Media {
     private static let lock = NSLock()
     private static var waiting = 0.0
     private static var busy = false
+    private static var only: String?
 
     /// Where the song is after a jump, for a card that shows it. Called on the main thread.
     static var onMove: ((_ player: String, _ place: Double) -> Void)?
 
+    /// Play or pause, the next one and the one before it.
+    enum Press { case toggle, next, back }
+
+    /// Without a choice the media key goes to whatever plays. With one, it goes to that app, which opens when it has to.
+    static func press(_ press: Press, _ choice: PlayerChoice = .auto) {
+        guard let id = choice.app, let words = words(press, choice),
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
+            Synth.special(press == .toggle ? 16 : (press == .next ? 17 : 18))
+            return
+        }
+        if isOpen(id) {
+            line.async { _ = run("tell application id \"\(id)\"\n\(words)\nend tell") }
+        } else if press == .toggle {
+            // It opens in the background, and then starts.
+            let how = NSWorkspace.OpenConfiguration()
+            how.activates = false
+            NSWorkspace.shared.openApplication(at: url, configuration: how) { app, _ in
+                guard app != nil else { return }
+                line.asyncAfter(deadline: .now() + 2.5) { _ = run("tell application id \"\(id)\"\n\(choice == .quicktime ? words : "play")\nend tell") }
+            }
+        }
+    }
+
+    /// What this app calls it. nil when it cannot do it.
+    static func words(_ press: Press, _ choice: PlayerChoice) -> String? {
+        switch (choice, press) {
+        case (.auto, _): return nil
+        case (.spotify, .toggle), (.music, .toggle), (.tv, .toggle): return "playpause"
+        case (.vlc, .toggle): return "play"
+        case (.quicktime, .toggle): return "if (count of documents) > 0 then\ntell document 1\nif playing then\npause\nelse\nplay\nend if\nend tell\nend if"
+        case (.quicktime, _): return nil
+        case (.vlc, .next): return "next"
+        case (.vlc, .back): return "previous"
+        case (_, .next): return "next track"
+        case (_, .back): return "previous track"
+        }
+    }
+
     /// Quick jumps after each other are added up, so a fast finger never makes a queue.
-    static func skip(_ seconds: Double) {
+    static func skip(_ seconds: Double, _ choice: PlayerChoice = .auto) {
         lock.lock()
+        // Another player than a moment ago: do not add its jumps to the old ones.
+        if only != choice.app { waiting = 0 }
+        only = choice.app
         waiting += seconds
         let start = !busy
         busy = true
@@ -55,14 +97,20 @@ enum Media {
             lock.lock()
             let seconds = waiting
             waiting = 0
+            let chosen = only
             if seconds == 0 { busy = false }
             lock.unlock()
             guard seconds != 0 else { return }
-            jump(seconds, front)
+            jump(seconds, front, chosen)
         }
     }
 
-    private static func jump(_ seconds: Double, _ front: String?) {
+    private static func jump(_ seconds: Double, _ front: String?, _ chosen: String?) {
+        if let one = players.first(where: { $0.id == chosen }) {
+            // The app you chose, also while it is paused, and never the keys for another one.
+            if isOpen(one.id) { report(one.id, run(script(one, move: "set spot to spot + (\(number(seconds)))", always: true))) }
+            return
+        }
         // The player you are looking at also moves while it is paused. Others only when they play.
         let order = players.filter { $0.id == front } + players.filter { $0.id != front }
         for player in order where isOpen(player.id) {

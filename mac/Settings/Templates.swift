@@ -137,7 +137,7 @@ struct PadTemplate: Identifiable {
 
     private static let play: [PadTemplate] = [
         app("Spotify", ["com.spotify.client"], "music.note", "Music with search and shuffle.",
-            .volume, .volume, .seek, [a(.previousTrack), k("space|Play"), a(.nextTrack), k("cmd+k|Search"), k("cmd+s|Shuffle")]),
+            .brightness, .volume, .seek, [a(.previousTrack), k("space|Play"), a(.nextTrack), k("cmd+k|Search"), k("cmd+s|Shuffle")]),
         app("Music", ["com.apple.Music"], "music.note.list", "Music with lyrics and queue.",
             .brightness, .volume, .off, [a(.previousTrack), a(.playPause), a(.nextTrack), k("alt+cmd+u|Up Next")]),
         app("VLC", ["org.videolan.vlc"], "play.tv", "Play, skip and fill the screen.",

@@ -12,8 +12,24 @@ enum AppleDock {
 
     static var isHidden: Bool { FileManager.default.fileExists(atPath: note.path) }
 
-    static func hide() {
-        guard !handsOff, !isHidden else { return }
+    /// What the settings of Apple's Dock really say right now.
+    private static var saysHidden: Bool {
+        CFPreferencesAppSynchronize(app)
+        let hides = CFPreferencesCopyAppValue("autohide" as CFString, app) as? NSNumber
+        let delay = CFPreferencesCopyAppValue("autohide-delay" as CFString, app) as? NSNumber
+        return hides?.boolValue == true && (delay?.doubleValue ?? 0) >= 100
+    }
+
+    /// Returns true when Apple's Dock only just started to go away, which takes a second.
+    @discardableResult
+    static func hide() -> Bool {
+        guard !handsOff else { return false }
+        if isHidden {
+            // Another program, or a click in System Settings, can bring it back. Then it goes away again.
+            guard !saysHidden else { return false }
+            putAway()
+            return true
+        }
         var before: [String: Double] = [:]
         for key in keys {
             if let value = CFPreferencesCopyAppValue(key as CFString, app) as? NSNumber { before[key] = value.doubleValue }
@@ -24,8 +40,13 @@ enum AppleDock {
             try JSONEncoder().encode(before).write(to: note, options: .atomic)
         } catch {
             NSLog("Gimbal left Apple's Dock alone, because its settings could not be kept: \(error.localizedDescription)")
-            return
+            return false
         }
+        putAway()
+        return true
+    }
+
+    private static func putAway() {
         CFPreferencesSetAppValue("autohide" as CFString, kCFBooleanTrue, app)
         CFPreferencesSetAppValue("autohide-delay" as CFString, NSNumber(value: 1000), app)
         CFPreferencesSetAppValue("autohide-time-modifier" as CFString, NSNumber(value: 0), app)

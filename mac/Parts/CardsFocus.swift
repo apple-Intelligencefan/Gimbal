@@ -137,7 +137,7 @@ struct TodoCard: View {
                         .buttonStyle(.plain).foregroundColor(Ink.muted).help("Clear what is done").accessibilityLabel("Clear what is done")
                 }
             }
-            .padding(.horizontal, 8).frame(height: 24).background(Capsule(style: .circular).fill(Color.white.opacity(0.08)))
+            .padding(.horizontal, 8).frame(height: 24).background(Capsule(style: .circular).fill(Ink.veil.opacity(0.08)))
         }
     }
 

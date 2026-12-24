@@ -70,6 +70,9 @@ enum TestPlan {
             ask(.cargo, "open", "Cargo", "Press ⌃⌥⌘G, then open Gimbal Cargo from Applications. Does the same window open, with every file explained under All Files?", ["ownApp", "hidden"]),
             ask(.cargo, "glide", "Slow Select", "In All Files, hold ⌘ and press on a row. Does the choice glide down by itself, faster with ⌘+, and stop when you let go?", []),
             ask(.cargo, "claude", "Made By Claude", "Open Made By Claude. Do you see the apps and projects that Claude made, also those on your server?", ["server"]),
+            ask(.colors, "scan", "Scan A Color", "Press ⌃⌥⌘C and hold something colorful in front of the camera. Does your screen light up, and does the color flow over it?", ["fullLight"]),
+            ask(.colors, "copy", "The Code", "Paste somewhere right after a scan. Is it the code that was on the screen? Is it in your clipboard history too?", ["copyAtOnce"]),
+            ask(.colors, "three", "Three Scans", "Switch on Three Scans and scan the same thing. Does it ask you to take it away in between?", ["threeTimes"]),
         ]
     }()
 
@@ -85,7 +88,7 @@ enum TestPlan {
             TestStep(id: "icon", title: "Menu Bar Icon", line: "Shown or hidden, the way you chose.", way: .automatic, covers: ["menuBarIcon"]),
             TestStep(id: "login", title: "Open At Login", line: "Your Mac has the same choice as Gimbal.", way: .automatic, covers: ["openAtLogin"]),
             TestStep(id: "battery", title: "Battery", line: "The battery level can be read.", way: .automatic, covers: ["restOnLowBattery"]),
-            TestStep(id: "update", title: "Auto Update", line: "Gimbal knows where new versions come from.", way: .automatic, covers: ["autoUpdate"]),
+            TestStep(id: "update", title: "Auto Update", line: "Gimbal knows where new versions come from.", way: .automatic, covers: ["autoUpdate", "updateNotes"]),
 
             TestStep(id: "key", title: "Open The Pad", line: "Press and hold \(key). You use it in almost every step.", way: .doing),
             TestStep(id: "right", title: "Right Edge", line: "Hold \(key) and slide one finger along the right edge.", way: .doing, move: .right, covers: ["rightSlider"]),
@@ -98,7 +101,7 @@ enum TestPlan {
             TestStep(id: "skip", title: "Skip In A Song", line: "Play a song in Spotify or Music. Hold \(key) and slide along the bottom edge. Does the song jump 5 seconds with each tick? macOS asks once if Gimbal may control the player: click OK.",
                      way: .asking, move: .bottom),
             TestStep(id: "shapes", title: "Shapes", line: "Draw different shapes from below in the middle of the pad.",
-                     way: .doing, move: .draw, needs: min(3, max(1, shapes)), covers: ["shapes"]),
+                     way: .doing, move: .draw, needs: min(3, max(1, shapes)), covers: ["shapes", "closest"]),
             TestStep(id: "two", title: "Two Finger Tap", line: "Hold \(key) and tap once with two fingers.", way: .doing, move: .two, covers: ["twoFingerTap"]),
             TestStep(id: "pointer", title: "Hold The Pointer", line: "Hold \(key), move your finger in big circles, lift it, then let go of the key. The pointer has to stay put.",
                      way: .doing, move: .circle, covers: ["freezePointer"]),
@@ -107,8 +110,8 @@ enum TestPlan {
             TestStep(id: "type", title: "Typing Closes The Pad", line: "Hold \(key) and press the letter A.", way: .doing, covers: ["typingCloses"]),
             TestStep(id: "latch", title: "Stay Open", line: "Tap \(key) twice, quickly. Press Esc to close the pad again.", way: .doing, covers: ["latch"]),
             TestStep(id: "apps", title: "Layouts For Apps", line: "Click the Finder in your Dock, then come back to this window.", way: .doing, covers: ["appLayouts"]),
-            TestStep(id: "see", title: "The Display", line: "Hold \(key) and draw a shape. Do you see your line move smoothly, and then the name of the action?",
-                     way: .asking, move: .draw, covers: ["display", "trail", "results", "animations"]),
+            TestStep(id: "see", title: "The Display", line: "Hold \(key) and draw a shape. Does your line turn into a clean drawing, and does it wait until you let go of the key?",
+                     way: .asking, move: .draw, covers: ["display", "trail", "results", "animations", "onRelease", "opening"]),
             TestStep(id: "feel", title: "Ticks In The Trackpad", line: "Hold \(key) and slide along the right edge. Do you feel small taps?",
                      way: .asking, move: .right, covers: ["haptics"]),
             TestStep(id: "hear", title: "Sounds", line: "Turn your volume up a little and press a button in the top row. Do you hear a soft sound?",

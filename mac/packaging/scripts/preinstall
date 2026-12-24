@@ -3,6 +3,7 @@
 codesign -d -r- /Applications/Gimbal.app 2>/dev/null | sed -n 's/^#* *designated => //p' > /var/root/.gimbal-before || true
 pkill -x "Gimbal Settings" || true
 pkill -x "Gimbal Files" || true
+pkill -x "Gimbal Colors" || true # puts your brightness back first
 pkill -x "Gimbal Cargo" || true # what it already copied stays, and the next time it goes on
 pkill -x "Gimbal" || true
 for _ in $(seq 1 20); do pgrep -x "Gimbal" >/dev/null || break; sleep 0.25; done
