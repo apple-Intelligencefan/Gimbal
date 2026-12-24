@@ -63,8 +63,11 @@ enum PartsDemo {
     /// Nothing is saved, Apple's Dock stays, and everything that needs a permission is left out.
     static func trial() {
         Stage.shared.trying = true
+        GlassPanel.ghost = true
         func run(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
-        for part in [Part.dock, .island, .widgets, .menuBar] {
+        // Figures in the menu bar cannot be made invisible, so that one only runs where nobody is looking.
+        let alone = ProcessInfo.processInfo.environment["CI"] != nil
+        for part in [Part.dock, .island, .widgets] + (alone ? [.menuBar] : []) {
             var config = Config()
             for other in Part.allCases { config.turn(other, on: false) }
             config.add(part)

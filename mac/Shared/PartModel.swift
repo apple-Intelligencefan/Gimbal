@@ -15,7 +15,7 @@ enum Part: String, Codable, CaseIterable, Identifiable {
         case .menuBar: return ("Menu Bar", "menubar.rectangle", "Small live figures in the menu bar. Click one for its card.")
         case .windows: return ("Windows", "rectangle.split.2x1.fill", "Glide windows into place with a shortcut or by dragging them to an edge.")
         case .clipboard: return ("Clipboard", "doc.on.clipboard.fill", "Everything you copied, searchable and one shortcut away.")
-        case .wallpapers: return ("Wallpapers", "photo.fill", "150 wallpapers that Gimbal draws itself, sharp on every display.")
+        case .wallpapers: return ("Wallpapers", "photo.fill", "720 wallpapers that Gimbal draws itself, sharp on every display.")
         case .files: return ("Files", "folder.fill", "A fast file browser with two panes, real folder sizes and a command list.")
         case .cargo: return ("Cargo", "shippingbox.fill", "Says what every file is for, cleans up fast, and packs Claude's things and yours for a new Mac.")
         case .colors: return ("Color Scan", "camera.filters", "Hold something up to the camera. Its color flows over your whole screen, and its code is copied.")

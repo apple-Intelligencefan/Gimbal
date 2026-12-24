@@ -29,10 +29,10 @@ final class ColorsDelegate: NSObject, NSApplicationDelegate {
     /// On top of everything, on the screen that has the camera.
     private func open() {
         guard window == nil else { return }
-        let own = NSScreen.screens.first { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayIsBuiltin($0) != 0 } ?? false
-        }
-        guard let screen = own ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        let camera = Eye.camera, name = camera?.localizedName ?? ""
+        guard let screen = NSScreen.withCamera(name) else { return }
+        // Before the first frame, so the scan starts from the right place.
+        model.crown = screen.crown(model.config, camera: name, ownCamera: Eye.isBuiltIn(camera))
         let window = ColorsWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         // Above the Dock, the menu bar, the notch and Gimbal's own glass.
         window.level = .screenSaver

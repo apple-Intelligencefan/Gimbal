@@ -14,10 +14,14 @@ struct ColorsRoot: View {
             case .aiming: AimView()
             case .pouring:
                 Color.white
-                if theme.motion { PourView(tint: model.tint, kind: model.pour, from: model.pouredAt) } else { model.tint.color.transition(.opacity) }
+                if theme.motion { PourView(tint: model.tint, kind: model.pour, from: model.pouredAt, crown: model.crown) } else { model.tint.color.transition(.opacity) }
             case .result: ResultView()
             }
-            if let text = model.message { note(text) }
+            if let rest = model.crown.rest, ![.denied, .missing].contains(model.stage) {
+                CrownPill(rest: rest)
+            } else if let text = model.message {
+                note(text)
+            }
         }
         .ignoresSafeArea()
     }
@@ -44,8 +48,10 @@ struct InkButton: ButtonStyle {
             .padding(.horizontal, 17).frame(height: 40)
             .background(Capsule(style: .circular).fill(ink.opacity(over ? 0.24 : (strong ? 0.18 : 0.1))))
             .overlay(Capsule(style: .circular).strokeBorder(ink.opacity(strong ? 0.5 : 0.22), lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(Theme.shared.bouncy, value: configuration.isPressed)
+            .animation(Theme.shared.quick, value: over)
+            .onChange(of: configuration.isPressed) { down in if down { Haptic.tap() } }
             .contentShape(Capsule(style: .circular))
             .onHover { over = $0 }
     }
@@ -53,7 +59,7 @@ struct InkButton: ButtonStyle {
 
 // MARK: - Looking
 
-/// A white screen, because that is the lamp. The ring sits right under the camera and shows what it sees.
+/// A white screen, because that is the lamp. The ring sits as close to the camera as it can, and shows what it sees.
 struct AimView: View {
     @EnvironmentObject var model: ColorsModel
     @ObservedObject private var theme = Theme.shared
@@ -71,7 +77,7 @@ struct AimView: View {
         case .takeAway: return "Take It Away For A Moment"
         case .tooClose: return "A Little Further Away"
         case .holding: return "Hold It Still"
-        default: return model.tries.isEmpty ? "Hold A Color Up Here" : "And Once More"
+        default: return !model.tries.isEmpty ? "And Once More" : model.crown.isAway ? "Hold A Color In Front Of The Camera" : "Hold A Color Up Here"
         }
     }
 
@@ -81,15 +87,35 @@ struct AimView: View {
         case .takeAway: return "Scan \(model.tries.count + 1) starts when it is gone."
         case .waiting where model.already: return "Already holding something? Take it away for a second, and hold it up again."
         case .tooClose: return "Against the lens it is dark. A hand's width away works best."
-        default: return "In front of the camera, a hand's width away, so that it fills the ring."
+        default: return "\(spot), a hand's width away, so that it fills the ring."
+        }
+    }
+
+    /// Every Mac has its camera somewhere else.
+    private var spot: String {
+        switch model.crown {
+        case .notch: return "In front of the notch, where the camera is"
+        case .island: return "In front of the camera, just above the black island"
+        case .webcam: return "In front of the camera, in the edge right above your screen"
+        case .away(let name): return "In front of \(name)"
+        }
+    }
+
+    /// How far the ring stays from the top.
+    private var room: CGFloat {
+        switch model.crown {
+        case .notch(_, let h), .island(_, let h): return CGFloat(h + Crown.hang) + 28
+        case .webcam: return 72
+        case .away: return 0
         }
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             Color.white
-            ripples
+            CrownWaves(crown: model.crown, color: model.live.color)
             VStack(spacing: 0) {
+                if model.crown.isAway { Spacer() }
                 ZStack {
                     Circle().fill(model.live.color).frame(width: 178, height: 178)
                         .animation(theme.quick, value: model.live)
@@ -105,14 +131,16 @@ struct AimView: View {
                     }
                     .frame(width: 232, height: 232)
                 }
-                .padding(.top, 36)
-                Text(title).font(.system(size: 34, weight: .bold)).foregroundColor(ink).padding(.top, 26)
+                .arrive(0, rise: -40, from: 0.8)
+                .padding(.top, room)
+                Text(title).font(.system(size: 34, weight: .bold)).foregroundColor(ink).id(title).transition(.opacity.combined(with: .scale(scale: 0.94))).padding(.top, 26)
+                    .animation(theme.spring, value: title)
                 Text(line).font(.system(size: 16)).foregroundColor(ink.opacity(0.65)).padding(.top, 8)
                 if model.settings.threeTimes {
                     HStack(spacing: 14) {
                         ForEach(0..<3, id: \.self) { i in
                             Circle().fill(i < model.tries.count ? model.tries[i].color : Color.clear)
-                                .overlay(Circle().strokeBorder(ink.opacity(0.3), lineWidth: 1.5)).frame(width: 34, height: 34)
+                                .overlay(Circle().strokeBorder(ink.opacity(0.3), lineWidth: 1.5)).frame(width: 34, height: 34).pops(i < model.tries.count, 1.35)
                         }
                     }
                     .padding(.top, 24)
@@ -128,22 +156,6 @@ struct AimView: View {
             }
         }
     }
-
-    /// Slow waves out of the camera while it waits.
-    @ViewBuilder private var ripples: some View {
-        if theme.motion {
-            TimelineView(.periodic(from: .now, by: 1.0 / 30)) { now in
-                Canvas { context, size in
-                    let t = now.date.timeIntervalSinceReferenceDate
-                    for i in 0..<5 {
-                        let part = (t / 5 + Double(i) / 5).truncatingRemainder(dividingBy: 1), r = 120 + part * Double(size.width) * 0.62
-                        context.stroke(Path(ellipseIn: CGRect(x: Double(size.width) / 2 - r, y: 152 - r, width: r * 2, height: r * 2)),
-                                       with: .color(model.live.color.opacity(0.34 * (1 - part))), lineWidth: 3 + part * 10)
-                    }
-                }
-            }
-        }
-    }
 }
 
 struct HistoryStrip: View {
@@ -152,7 +164,7 @@ struct HistoryStrip: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ForEach(model.book.entries.prefix(12)) { old in
+            ForEach(Array(model.book.entries.prefix(12).enumerated()), id: \.element.id) { i, old in
                 Button { model.show(old) } label: {
                     VStack(spacing: 6) {
                         Circle().fill(old.tint.color).overlay(Circle().strokeBorder(ink.opacity(0.35), lineWidth: 1.5)).frame(width: 44, height: 44)
@@ -160,7 +172,7 @@ struct HistoryStrip: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help(old.tint.name).accessibilityLabel("\(old.tint.name), \(old.hex)")
+                .buttonStyle(.plain).lifts(1.12).arrive(i, rise: 14).help(old.tint.name).accessibilityLabel("\(old.tint.name), \(old.hex)")
                 .contextMenu {
                     Button("Scan It Again") { model.aim(instead: old.id) }
                     Button("Copy Code") { model.put("#" + old.hex) }
@@ -190,15 +202,15 @@ struct ResultView: View {
     private var content: some View {
         VStack(spacing: 0) {
             Spacer()
-            Text(model.tint.name).font(.system(size: 22, weight: .semibold)).foregroundColor(ink.opacity(0.75))
-            DotText(text: "#" + model.tint.hex, color: ink).frame(width: 640, height: 118).padding(.top, 20)
+            Text(model.tint.name).font(.system(size: 22, weight: .semibold)).foregroundColor(ink.opacity(0.75)).arrive(1)
+            DotText(text: "#" + model.tint.hex, color: ink).frame(width: 640, height: 118).arrive(0, rise: -30, from: 0.9).padding(.top, 20)
                 .accessibilityLabel("#" + model.tint.hex)
             HStack(spacing: 10) {
                 ForEach(["#" + model.tint.hex, model.tint.rgb, model.tint.hsl], id: \.self) { code in
                     Button { model.put(code) } label: { Label(code, systemImage: "doc.on.doc") }.buttonStyle(InkButton(ink: ink)).help("Copy")
                 }
             }
-            .padding(.top, 30)
+            .arrive(3).padding(.top, 30)
             if model.apart > 12 {
                 Text("The three scans differ a lot. Hold it a little closer, or scan again.").font(.system(size: 14)).foregroundColor(ink.opacity(0.75)).padding(.top, 16)
             }

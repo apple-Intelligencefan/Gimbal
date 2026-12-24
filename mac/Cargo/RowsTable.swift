@@ -352,6 +352,8 @@ final class SweepTable: NSTableView {
         let at = sweep!.row
         guard at != shown else { return }
         shown = at
+        // One tick for a row, and never more than twenty in a second.
+        Haptic.tap(.tick, gap: 0.05)
         selectRowIndexes(sweep!.rows(mayPick), byExtendingSelection: false)
     }
 

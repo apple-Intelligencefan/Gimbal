@@ -11,6 +11,9 @@ namespace Gimbal {
     static class WhatsNew {
         public static readonly (string version, string day, (string glyph, string title, string line)[] items)[] All = {
             ("1.4.0", "25 December 2026", new[] {
+                ("\uE7BE", "Tutorials", "Every app shows you how it works, one step at a time with a moving picture. Press How It Works in its tab."),
+                ("\uE91B", "720 Wallpapers", "Thirty drawings, from a night city to a galaxy, in 24 colors. And Draw New Ones never runs out."),
+                ("\uE790", "It All Moves", "Twelve backgrounds for this window, and smoother animations everywhere."),
                 ("\uE76D", "Draw To Open", "Draw a C and an app opens. 36 drawings are ready, the closest one wins, and it runs when you let go of the key."),
                 ("\uE80A", "Arrange Your Desktop", "Drag the widgets around on a small map, change their size, or turn one into another."),
                 ("\uE8D6", "Your Music App", "Choose Spotify, Apple Music or another app for play and skip."),

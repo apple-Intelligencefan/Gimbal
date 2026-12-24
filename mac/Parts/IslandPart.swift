@@ -52,6 +52,7 @@ final class IslandPart: NSObject, PartHost {
         if let flags = flags { NSEvent.removeMonitor(flags) }
         flags = nil
         Speaker.shared.onChange = nil
+        LightWatch.onChange = nil
         Power.shared.onPlug = nil
         panel?.orderOut(nil)
         panel?.contentView = nil
@@ -86,7 +87,8 @@ final class IslandPart: NSObject, PartHost {
     func show(_ tab: Gadget? = nil) {
         if let tab = tab, model.settings.tabs.contains(tab) { model.tab = tab }
         guard !model.open, panel != nil else { return }
-        withAnimation(Theme.shared.spring) {
+        Haptic.tap(.line)
+        withAnimation(Theme.shared.bouncy) {
             model.sign = nil
             model.open = true
         }
@@ -106,7 +108,7 @@ final class IslandPart: NSObject, PartHost {
 
     func sign(_ sign: Sign) {
         guard !model.open else { return }
-        withAnimation(Theme.shared.spring) { model.sign = sign }
+        withAnimation(Theme.shared.bouncy) { model.sign = sign }
         hiding?.cancel()
         let work = DispatchWorkItem { [weak self] in withAnimation(Theme.shared.spring) { self?.model.sign = nil } }
         hiding = work
@@ -125,6 +127,12 @@ final class IslandPart: NSObject, PartHost {
         } : nil
 
         keys.light = settings.lightSign ? { [weak self] level in
+            self?.sign(Sign(symbol: "sun.max.fill", title: "Brightness", level: level))
+        } : nil
+        // The Touch Bar and Control Center change it without a key.
+        LightWatch.onChange = settings.lightSign ? { [weak self] level in
+            // Color Scan makes the screen bright by itself, and says so in its own way.
+            guard NSRunningApplication.runningApplications(withBundleIdentifier: GB.colorsID).isEmpty else { return }
             self?.sign(Sign(symbol: "sun.max.fill", title: "Brightness", level: level))
         } : nil
         keys.sound = settings.volumeSign
@@ -335,54 +343,31 @@ struct IslandView: View {
     }
 }
 
-/// Flat at the top, where it touches the edge of the screen, and round below.
-struct UnevenPill: InsettableShape {
-    var round: CGFloat
-    var inset: CGFloat = 0
-    var animatableData: CGFloat {
-        get { round }
-        set { round = newValue }
-    }
-
-    func inset(by amount: CGFloat) -> UnevenPill {
-        var copy = self
-        copy.inset += amount
-        return copy
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let box = CGRect(x: rect.minX + inset, y: rect.minY, width: max(0, rect.width - inset * 2), height: max(0, rect.height - inset))
-        let r = max(0, min(round - inset, box.height, box.width / 2))
-        var path = Path()
-        path.move(to: CGPoint(x: box.minX, y: box.minY))
-        path.addLine(to: CGPoint(x: box.maxX, y: box.minY))
-        path.addLine(to: CGPoint(x: box.maxX, y: box.maxY - r))
-        path.addQuadCurve(to: CGPoint(x: box.maxX - r, y: box.maxY), control: CGPoint(x: box.maxX, y: box.maxY))
-        path.addLine(to: CGPoint(x: box.minX + r, y: box.maxY))
-        path.addQuadCurve(to: CGPoint(x: box.minX, y: box.maxY - r), control: CGPoint(x: box.minX, y: box.maxY))
-        path.closeSubpath()
-        return path
-    }
-}
-
 struct IslandOpen: View {
     @ObservedObject private var theme = Theme.shared
     @ObservedObject var model: IslandModel
     let part: IslandPart
+    @Namespace private var pill
 
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(model.settings.tabs) { tab in
                     let chosen = model.tab == tab
-                    Button { withAnimation(theme.spring) { model.tab = tab } } label: {
+                    Button {
+                        Haptic.tap()
+                        withAnimation(theme.spring) { model.tab = tab }
+                    } label: {
                         Image(systemName: tab.symbol).font(.system(size: 12, weight: .semibold))
                             .foregroundColor(chosen ? Ink.back : Ink.muted)
                             .frame(width: 30, height: 24)
-                            .background(Capsule(style: .circular).fill(chosen ? theme.hot : Ink.veil.opacity(0.06)))
+                            .background {
+                                Capsule(style: .circular).fill(Ink.veil.opacity(0.06))
+                                if chosen { Capsule(style: .circular).fill(theme.hot).matchedGeometryEffect(id: "tab", in: pill) }
+                            }
                             .contentShape(Capsule(style: .circular))
                     }
-                    .buttonStyle(.plain).help(tab.title).accessibilityLabel(tab.title)
+                    .buttonStyle(.plain).lifts(1.12).help(tab.title).accessibilityLabel(tab.title)
                 }
                 Spacer(minLength: 0)
                 Button { Stage.shared.openSettings() } label: { Image(systemName: "gearshape.fill").font(.system(size: 12)).foregroundColor(Ink.muted) }

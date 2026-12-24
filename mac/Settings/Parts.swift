@@ -36,6 +36,7 @@ struct SoftButton: ButtonStyle {
     let color: Color
     var strong = false
     @Environment(\.isEnabled) private var enabled
+    @State private var over = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -44,10 +45,14 @@ struct SoftButton: ButtonStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(Capsule(style: .circular).fill(strong && enabled ? color : Ink.raised))
-            .overlay(Capsule(style: .circular).strokeBorder(color.opacity(strong && enabled ? 0 : 0.35), lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .overlay(Capsule(style: .circular).fill(Color.white.opacity(over && enabled ? 0.12 : 0)))
+            .overlay(Capsule(style: .circular).strokeBorder(color.opacity(strong && enabled ? 0 : over ? 0.8 : 0.35), lineWidth: 1))
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
             .opacity(enabled ? 1 : 0.55)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .animation(Theme.shared.bouncy, value: configuration.isPressed)
+            .animation(Theme.shared.quick, value: over)
+            .onHover { over = $0 }
+            .onChange(of: configuration.isPressed) { down in if down { Haptic.tap() } }
             .contentShape(Capsule(style: .circular))
     }
 }
@@ -70,6 +75,7 @@ struct SwitchRow: View {
             Toggle(title, isOn: $on).labelsHidden().toggleStyle(.switch).tint(model.hot)
         }
         .padding(.vertical, 5)
+        .ticks(on)
     }
 }
 
@@ -89,6 +95,8 @@ struct ValueRow: View {
                 .foregroundColor(model.hot).frame(width: 64, alignment: .trailing)
         }
         .padding(.vertical, 3)
+        // You feel it when you are at the end.
+        .ticks(value <= range.lowerBound || value >= range.upperBound, .line)
     }
 }
 
@@ -109,6 +117,7 @@ struct ChoiceRow<Item: Identifiable & Hashable>: View {
             .pickerStyle(.segmented)
         }
         .padding(.vertical, 3)
+        .ticks(choice)
     }
 }
 

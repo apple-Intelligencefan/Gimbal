@@ -56,6 +56,7 @@ namespace Gimbal {
         readonly Placed place;
         static readonly IntPtr Bottom = new IntPtr(1);
         readonly string made;
+        static int born;
         /// <summary>Another gadget or size means another window.</summary>
         public bool Fits => made == place.Gadget + place.Size;
         public void Go() {
@@ -69,8 +70,11 @@ namespace Gimbal {
             made = p.Gadget + p.Size;
             var a = SystemParameters.WorkArea;
             var card = Gadget.Find(p.Gadget).Make().As(p.Size);
-            Content = new Border { Padding = new Thickness(14), Child = Glass.Lift(new Glass(card, 24)) };
+            var body = Glass.Lift(new Glass(card, 24));
+            Content = new Border { Padding = new Thickness(14), Child = body };
             SizeToContent = SizeToContent.WidthAndHeight;
+            Look.Appear(body, 14, 0.05 * (born++ % 8));
+            Look.Pop(body, 0.05 * (born % 8));
             // A widget that would be off the screen comes back to its edge.
             Left = a.Left + Math.Max(0, Math.Min(p.X, a.Width - 150)) - 14;
             Top = a.Top + Math.Max(0, Math.Min(p.Y, a.Height - 100)) - 14;
@@ -91,12 +95,17 @@ namespace Gimbal {
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
             base.OnMouseLeftButtonDown(e);
             if (e.ButtonState != MouseButtonState.Pressed) return;
+            var held = (Content as Border)?.Child as FrameworkElement;
+            if (held != null && Store.Now.Motion) Look.Bounce(held, 1.03);
             DragMove();
             var a = SystemParameters.WorkArea;
             // Lines up with the others on a fine grid.
             double Snap(double v) => Math.Round((v + 14) / 20) * 20;
             place.X = Snap(Left - a.Left); place.Y = Snap(Top - a.Top);
-            Left = a.Left + place.X - 14; Top = a.Top + place.Y - 14;
+            double x = a.Left + place.X - 14, y = a.Top + place.Y - 14;
+            // Glides to its place on the grid.
+            Look.Glide(this, LeftProperty, Left, x, 0.22); Look.Glide(this, TopProperty, Top, y, 0.22);
+            Left = x; Top = y;
             Store.Save(false);
             Sink();
         }
@@ -180,14 +189,23 @@ namespace Gimbal {
         }
 
         void Put(Glass g) {
+            double wide = shown?.ActualWidth ?? 0, high = shown?.ActualHeight ?? 0;
             var e = Hang(g);
-            if (!Store.Now.Motion) return;
-            var grow = new ScaleTransform(0.94, 0.9);
+            if (!Store.Now.Motion || wide < 1) return;
+            // One drop that changes its size: it starts as big as the one before and swings into place.
+            e.UpdateLayout();
+            holder.UpdateLayout();
+            if (g.ActualWidth < 1 || g.ActualHeight < 1) return;
+            var grow = new ScaleTransform(wide / g.ActualWidth, high / g.ActualHeight);
             e.RenderTransformOrigin = new Point(0.5, 0);
             e.RenderTransform = grow;
-            var a = new DoubleAnimation(1, TimeSpan.FromSeconds(0.26)) { EasingFunction = new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut } };
-            grow.BeginAnimation(ScaleTransform.ScaleXProperty, a);
-            grow.BeginAnimation(ScaleTransform.ScaleYProperty, a);
+            var bigger = g.ActualHeight > high;
+            var ease = new BackEase { Amplitude = bigger ? 0.42 : 0.25, EasingMode = EasingMode.EaseOut };
+            var time = TimeSpan.FromSeconds(bigger ? 0.44 : 0.3);
+            grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, time) { EasingFunction = ease });
+            grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, time) { EasingFunction = ease });
+            // What is inside comes in a moment later, so it is never stretched on the way.
+            if (g.Child is FrameworkElement inside) Look.Appear(inside, bigger ? 8 : 0, 0.06);
         }
 
         /// <summary>What the closed pill says: a running timer first, then the music, then the time.</summary>
@@ -236,12 +254,17 @@ namespace Gimbal {
             var tabs = Store.Now.Notch.Tabs.Select(Gadget.Find).Where(g => g != null).ToList();
             if (tabs.Count == 0) { Shut(); return; }
             var now = tabs.FirstOrDefault(g => g.Id == tab) ?? tabs[0];
+            var at = tabs.IndexOf(now);
             var body = new Border { Width = 316, MinHeight = 136 };
             var bar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) };
             void Pick(Gadget g) {
                 tab = g.Id;
-                body.Child = g.Make().As(g.Best == "large" ? "large" : "medium");
-                foreach (Button b in bar.Children) b.Opacity = (string)b.Tag == g.Id ? 1 : 0.5;
+                var from = body.Child == null ? 0 : Math.Sign(tabs.IndexOf(g) - at);
+                at = tabs.IndexOf(g);
+                var card = g.Make().As(g.Best == "large" ? "large" : "medium");
+                body.Child = card;
+                if (from != 0) Look.Slide(card, 34 * from);
+                foreach (Button b in bar.Children) { var on = (string)b.Tag == g.Id; if (on && b.Opacity < 1 && from != 0) Look.Bounce(b, 0.8); b.Opacity = on ? 1 : 0.5; }
             }
             foreach (var g in tabs) { var mine = g; var b = Look.Round(g.Glyph, g.Title, () => Pick(mine), 30, 13); b.Tag = g.Id; b.Margin = new Thickness(3, 0, 3, 3); bar.Children.Add(b); }
             Pick(now);
@@ -405,7 +428,9 @@ namespace Gimbal {
             b.Click += (s, e) => Press(t);
             b.MouseEnter += (s, e) => {
                 if (!Set.Names) return;
-                name.Child = new Glass(Look.Text(t.Name, 12, true), 9, 7, 0.97);
+                var tag = new Glass(Look.Text(t.Name, 12, true), 9, 7, 0.97);
+                name.Child = tag;
+                Look.Appear(tag, 5);
                 name.PlacementTarget = t.View; name.IsOpen = true;
                 name.HorizontalOffset = 0; name.VerticalOffset = -6;
             };
@@ -416,7 +441,8 @@ namespace Gimbal {
         void Press(Tile t) {
             name.IsOpen = false;
             var open = Native.Windows().FirstOrDefault(w => Native.Program(w).Equals(t.Program, StringComparison.OrdinalIgnoreCase));
-            if (open == IntPtr.Zero) { Actions.Open(t.Path); return; }
+            if (open == IntPtr.Zero) { Look.Hop(t.Picture, size * 0.45); Actions.Open(t.Path); return; }
+            Look.Bounce(t.Picture, 0.88);
             if (open == last && !Native.IsIconic(open)) { Native.ShowWindowAsync(open, 6); return; }
             if (Native.IsIconic(open)) Native.ShowWindowAsync(open, 9);
             Native.SetForegroundWindow(open);
@@ -432,7 +458,7 @@ namespace Gimbal {
             var b = new Button { Content = holder, Style = (Style)FindResource("Bare"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Bottom, Focusable = false };
             System.Windows.Automation.AutomationProperties.SetName(b, g.Title);
             var card = new System.Windows.Controls.Primitives.Popup { AllowsTransparency = true, PlacementTarget = holder, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, StaysOpen = false, VerticalOffset = -8, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade };
-            b.Click += (s, e) => { card.Child = new Border { Padding = new Thickness(14), Child = Glass.Lift(new Glass(g.Make().As(g.Best), 22, 14, 0.97)) }; card.IsOpen = true; };
+            b.Click += (s, e) => { var made = Glass.Lift(new Glass(g.Make().As(g.Best), 22, 14, 0.97)); card.Child = new Border { Padding = new Thickness(14), Child = made }; card.IsOpen = true; Look.Appear(made, 16); Look.Pop(made); };
             card.Closed += (s, e) => card.Child = null;
             void Say() => text.Text = Glance.Of(g.Id);
             Say();
@@ -444,6 +470,7 @@ namespace Gimbal {
         event Action minis;
 
         /// <summary>Icons near the pointer grow, the ones further away grow less.</summary>
+        static readonly IEasingFunction settle = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut };
         void Swell(double? x) {
             if (!Set.Grow) return;
             foreach (var t in tiles) {
@@ -454,7 +481,7 @@ namespace Gimbal {
                     to = size * (1 + 0.55 * near * near * (3 - 2 * near));
                 }
                 if (Store.Now.Motion) {
-                    var a = new DoubleAnimation(to, TimeSpan.FromSeconds(x == null ? 0.18 : 0.07));
+                    var a = new DoubleAnimation(to, TimeSpan.FromSeconds(x == null ? 0.34 : 0.09)) { EasingFunction = x == null ? settle : null };
                     t.Picture.BeginAnimation(WidthProperty, a);
                     t.Picture.BeginAnimation(HeightProperty, a);
                 } else { t.Picture.Width = to; t.Picture.Height = to; }
@@ -502,7 +529,7 @@ namespace Gimbal {
             var move = plate.RenderTransform as TranslateTransform;
             if (move == null) plate.RenderTransform = move = new TranslateTransform();
             var to = yes ? plate.ActualHeight + 30 : 0;
-            if (Store.Now.Motion) move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(to, TimeSpan.FromSeconds(0.24)) { EasingFunction = new CubicEase() }); else move.Y = to;
+            if (Store.Now.Motion) move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(to, TimeSpan.FromSeconds(yes ? 0.26 : 0.42)) { EasingFunction = yes ? new CubicEase { EasingMode = EasingMode.EaseIn } : (IEasingFunction)new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut } }); else move.Y = to;
         }
     }
 

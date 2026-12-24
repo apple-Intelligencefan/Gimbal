@@ -14,8 +14,10 @@ final class Eye: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     /// The one above the screen. An iPhone nearby also counts as a camera, but holding things up to that is not the idea.
     static var camera: AVCaptureDevice? {
         let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video, position: .unspecified).devices
-        return found.first { $0.transportType == 0x626C_746E /* built in */ } ?? found.first ?? AVCaptureDevice.default(for: .video)
+        return found.first { isBuiltIn($0) } ?? found.first ?? AVCaptureDevice.default(for: .video)
     }
+
+    static func isBuiltIn(_ camera: AVCaptureDevice?) -> Bool { camera?.transportType == 0x626C_746E }
 
     func start(failed: @escaping () -> Void) {
         line.async { [weak self] in

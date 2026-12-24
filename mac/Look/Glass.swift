@@ -32,6 +32,7 @@ final class Theme: ObservableObject {
             warm = Color(nsColor: palette.warm)
         }
         if glass != config.parts.glass { glass = config.parts.glass }
+        Haptic.on = config.switches.haptics
         let all = Dictionary(uniqueKeysWithValues: SkinPlace.allCases.map { ($0, config.skin(of: $0)) })
         if skins != all {
             skins = all
@@ -255,8 +256,9 @@ struct DropButton: ButtonStyle {
             .background(Capsule(style: .circular).fill(on ? theme.hot : Ink.veil.opacity(configuration.isPressed ? 0.22 : 0.1)))
             .overlay(Capsule(style: .circular).strokeBorder(LinearGradient(
                 colors: [Ink.veil.opacity(0.4), Ink.veil.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
-            .scaleEffect(configuration.isPressed ? 0.9 : 1)
-            .animation(theme.spring, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .animation(theme.bouncy, value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { down in if down { Haptic.tap() } }
             .contentShape(Capsule(style: .circular))
     }
 }
@@ -273,8 +275,10 @@ struct PillButton: ButtonStyle {
             .frame(height: 24)
             .background(Capsule(style: .circular).fill(on ? theme.hot : Ink.veil.opacity(configuration.isPressed ? 0.22 : 0.1)))
             .overlay(Capsule(style: .circular).strokeBorder(Ink.veil.opacity(0.14), lineWidth: 0.8))
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(theme.spring, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(theme.bouncy, value: configuration.isPressed)
+            .animation(theme.spring, value: on)
+            .onChange(of: configuration.isPressed) { down in if down { Haptic.tap() } }
             .contentShape(Capsule(style: .circular))
     }
 }
@@ -426,6 +430,13 @@ final class GlassPanel: NSPanel {
 
     static func dress() { all.allObjects.forEach { $0.appearance = Theme.shared.skin($0.place).appearance } }
 
+    /// The trial during a build really switches the apps on, without showing them to whoever is using the Mac.
+    static var ghost = false
+    override var alphaValue: CGFloat {
+        get { GlassPanel.ghost ? super.alphaValue / 0.004 : super.alphaValue }
+        set { super.alphaValue = GlassPanel.ghost ? newValue * 0.004 : newValue }
+    }
+
     override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
 
@@ -445,10 +456,28 @@ final class GlassPanel: NSPanel {
         animationBehavior = .none
         appearance = Theme.shared.skin(place).appearance
         GlassPanel.all.add(self)
+        if GlassPanel.ghost { alphaValue = 1 }
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
     }
 
     override func cancelOperation(_ sender: Any?) { onEscape?() }
+
+    /// Fades away and lets go of what it showed, so its measurements stop.
+    func leave(soft: Bool = true) {
+        guard soft, Theme.shared.motion, isVisible else {
+            orderOut(nil)
+            contentView = nil
+            return
+        }
+        ignoresMouseEvents = true
+        NSAnimationContext.runAnimationGroup({ step in
+            step.duration = 0.13
+            animator().alphaValue = 0
+        }, completionHandler: { [self] in
+            orderOut(nil)
+            contentView = nil
+        })
+    }
 
     func show<V: View>(_ view: V) {
         let host = FirstClickHost(rootView: AnyView(Skinned(place: place) { view }))

@@ -18,9 +18,12 @@ enum News {
 
     static let all: [Release] = [
         Release(version: "1.4.0", day: "25 December 2026", items: [
-            Item(symbol: "camera.filters", title: "Color Scan", line: "A new app. Hold something up to the camera, and its color flows over your whole screen. The code is on your clipboard at once."),
+            Item(symbol: "camera.filters", title: "Color Scan", line: "A new app. Hold something up to the camera, and its color flows out of the notch or the camera over your whole screen. The code is on your clipboard at once."),
+            Item(symbol: "sun.max.fill", title: "Brightness Is Brightness", line: "The left edge of the trackpad turned the volume. Now it really turns the brightness, and the notch also sees the Touch Bar."),
+            Item(symbol: "graduationcap.fill", title: "Tutorials", line: "Every app shows you how it works, one step at a time with a moving picture. Press How It Works in its tab."),
+            Item(symbol: "photo.fill", title: "720 Wallpapers", line: "Twenty new drawings, from a night city to a galaxy, in 24 colors. And Draw New Ones never runs out."),
+            Item(symbol: "wand.and.stars", title: "It All Moves", line: "Twelve backgrounds for this window, smoother animations everywhere, and small taps in the trackpad when something clicks into place."),
             Item(symbol: "scribble.variable", title: "Draw To Open", line: "Draw a C and Claude opens. 36 drawings are ready, the closest one wins, and it runs when you let go of the key."),
-            Item(symbol: "sun.max.fill", title: "Brightness Is Brightness", line: "In the picture of the trackpad, a click on the left edge could land on Volume. Now every edge is its own."),
             Item(symbol: "dock.rectangle", title: "One Dock At A Time", line: "Apple's Dock is away before Gimbal's comes, and stays away."),
             Item(symbol: "square.grid.2x2.fill", title: "Arrange Your Desktop", line: "Drag the widgets around on a small map, change their size, or turn one into another."),
             Item(symbol: "music.note", title: "Your Music App", line: "Choose Spotify, Apple Music or another app for play and skip. For everything, or for one button."),

@@ -296,9 +296,7 @@ final class CardPopup {
         closedName = open
         open = nil
         panel = nil
-        old.orderOut(nil)
-        // Letting go of the content stops its measurements.
-        old.contentView = nil
+        old.leave()
     }
 }
 
@@ -309,11 +307,19 @@ struct PopIn<Content: View>: View {
     let above: Bool
     @ViewBuilder let content: Content
 
+    private var done: Bool { there || !theme.motion }
+    private var big: CGFloat { done ? 1 : 0.8 }
+    private var down: CGFloat { if done { return 0 } else { return above ? 14 : -14 } }
+
     var body: some View {
         content
-            .scaleEffect(there || !theme.motion ? 1 : 0.86, anchor: above ? .bottom : .top)
-            .opacity(there || !theme.motion ? 1 : 0)
-            .onAppear { withAnimation(theme.spring) { there = true } }
+            .scaleEffect(big, anchor: above ? .bottom : .top)
+            .offset(y: down)
+            .opacity(done ? 1 : 0)
+            .onAppear {
+                Haptic.tap()
+                withAnimation(theme.bouncy) { there = true }
+            }
     }
 }
 

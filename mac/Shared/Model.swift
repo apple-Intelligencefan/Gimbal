@@ -495,6 +495,24 @@ struct Look: Codable, Equatable {
     var dots: Bool = true
     var labels: Bool = true
     var drawing: DrawingStyle = .clean
+    /// What is behind Gimbal's own window.
+    var backdrop: BackdropKind = .sea
+    var backdropMoves = true
+}
+
+enum BackdropKind: String, Codable, CaseIterable, Identifiable {
+    case sea, glow, aurora, stars, orbits, silk, embers, snow, warp, grid, rain, plain
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .sea: return "Dot Sea"
+        case .grid: return "Neon Grid"
+        case .rain: return "Dot Rain"
+        default: return rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+        }
+    }
+    /// Nothing in it moves, so it never has to be drawn twice.
+    var stands: Bool { self == .glow || self == .plain }
 }
 
 /// What you see after drawing something.

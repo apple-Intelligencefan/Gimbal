@@ -16,7 +16,7 @@ struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            Backdrop()
+            BackdropView(kind: model.config.look.backdrop, moves: model.config.look.backdropMoves).ignoresSafeArea()
             VStack(spacing: 0) {
                 RingsView().frame(maxWidth: .infinity).frame(height: step == .hello ? 400 : (step == .pick ? 190 : 250))
                 VStack(spacing: 14) {
@@ -58,7 +58,7 @@ struct WelcomeView: View {
         case .pick:
             title("Pick Your Apps", "Each one gets its own tab. You can add or remove them at any time.")
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(Part.allCases) { part in choice(part) }
+                ForEach(Array(Part.allCases.enumerated()), id: \.element) { i, part in choice(part).lifts(1.03).arrive(i, rise: 12) }
             }
             big(picked.isEmpty ? "Choose Later" : "Add \(picked.count)") { addPicked() }
         case .permission:

@@ -28,6 +28,11 @@ enum Demo {
         page("look", .look, height: 1100, wait: 2)
         page("players", .players)
         page("news", .news, height: 1000)
+        page("guides", .guides(nil), height: 900)
+        for guide in Guides.all { page("guide-" + guide.id, .guides(guide.id), height: 840, wait: 2.8) }
+        model.showing = .dock
+        page("dock-guide", .part(.dock), height: 900, wait: 2.4)
+        model.showing = nil
         page("feedback", .feedback)
         model.unseen = true
         page("apps-new", .apps, height: 900)

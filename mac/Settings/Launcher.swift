@@ -3,32 +3,7 @@ import SwiftUI
 
 /// What the window shows: the launcher, the tab of one app, or something for all of them.
 enum Place: Hashable {
-    case apps, part(Part), look, players, news, feedback, test, about
-}
-
-/// Soft lights behind the glass, so there is something for it to bend.
-struct Backdrop: View {
-    @EnvironmentObject var model: SettingsModel
-    @Environment(\.paint) private var paint
-
-    var body: some View {
-        GeometryReader { box in
-            let w = box.size.width, h = box.size.height
-            ZStack {
-                (paint ?? Ink.back)
-                blob(model.hot, 0.30, w * 0.62).position(x: w * 0.92, y: h * 0.06)
-                blob(model.warm, 0.20, w * 0.7).position(x: w * 0.18, y: h * 1.02)
-                DotField(color: model.hot, gap: 22).opacity(0.22)
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private func blob(_ color: Color, _ strength: Double, _ size: CGFloat) -> some View {
-        Circle().fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: .center, startRadius: 0, endRadius: size / 2))
-            .frame(width: size, height: size)
-    }
+    case apps, part(Part), guides(String?), look, players, news, feedback, test, about
 }
 
 /// The picture of an app inside Gimbal: a drop of glass in the color of your theme.
@@ -65,7 +40,7 @@ struct LauncherPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            if model.unseen { NewsCard() }
+            if model.unseen { NewsCard() } else if !model.guidesSeen.contains("start") { StartCard() }
             HStack(alignment: .top) {
                 PageTitle(title: "Apps", line: "Add what you like. Every app gets its own tab, and uses nothing until you add it.")
                 Spacer()
@@ -75,7 +50,7 @@ struct LauncherPage: View {
                 }
             }
             LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(Part.allCases) { part in LauncherCard(part: part) }
+                ForEach(Array(Part.allCases.enumerated()), id: \.element) { i, part in LauncherCard(part: part).arrive(i) }
             }
         }
         .animation(theme.spring, value: model.config.parts.added)
@@ -93,12 +68,13 @@ struct LauncherCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                PartIcon(part: part, lit: added)
+                PartIcon(part: part, lit: added).pops(added, 1.18).scaleEffect(over && theme.motion ? 1.06 : 1, anchor: .topLeading)
                 Spacer()
                 if added {
                     Toggle(part.title, isOn: model.isOn(part)).labelsHidden().toggleStyle(.switch).tint(model.hot)
                 }
             }
+            .ticks(model.config.isOn(part))
             VStack(alignment: .leading, spacing: 4) {
                 Text(part.title).font(.system(size: 17, weight: .bold)).foregroundColor(Ink.sand)
                 Text(part.line).font(.system(size: 12)).foregroundColor(Ink.muted)
@@ -120,7 +96,7 @@ struct LauncherCard: View {
         .scaleEffect(over && theme.motion ? 1.015 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .onTapGesture { if added { model.place = .part(part) } }
-        .onHover { now in withAnimation(theme.spring) { over = now } }
+        .onHover { now in withAnimation(theme.bouncy) { over = now } }
     }
 }
 
@@ -131,12 +107,19 @@ struct PartHead: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            PartIcon(part: part, size: 50, lit: model.config.isOn(part))
+            PartIcon(part: part, size: 50, lit: model.config.isOn(part)).pops(model.config.isOn(part), 1.16).ticks(model.config.isOn(part))
             VStack(alignment: .leading, spacing: 3) {
                 Text(part.title).font(.system(size: 24, weight: .bold)).foregroundColor(Ink.sand)
                 Text(part.line).font(.system(size: 12.5)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
+            Button { withAnimation(Theme.shared.spring) { model.showing = model.showing == part ? nil : part } } label: {
+                HStack(spacing: 6) {
+                    if !model.guidesSeen.contains(part.rawValue) { Circle().fill(model.hot).frame(width: 6, height: 6) }
+                    Text(model.showing == part ? "Hide Tutorial" : "How It Works")
+                }
+            }
+            .buttonStyle(SoftButton(color: model.hot)).fixedSize()
             Toggle(part.title, isOn: model.isOn(part)).labelsHidden().toggleStyle(.switch).tint(model.hot).controlSize(.large)
             Menu {
                 Button("Remove \(part.title)") { model.remove(part) }
@@ -151,6 +134,7 @@ struct PartHead: View {
 
 struct RootView: View {
     @EnvironmentObject var model: SettingsModel
+    @ObservedObject private var theme = Theme.shared
 
     var body: some View {
         HStack(spacing: 0) {
@@ -158,12 +142,17 @@ struct RootView: View {
             VStack(spacing: 0) {
                 if needsPermission { PermissionBar() }
                 ScrollView {
-                    page.padding(26).frame(maxWidth: .infinity, alignment: .topLeading)
+                    page.arrive().padding(26).frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .id(model.place)
             }
         }
-        .background(Backdrop())
+        .background {
+            let look = model.config.look
+            ZStack { BackdropView(kind: look.backdrop, moves: look.backdropMoves).id(look.backdrop).transition(.opacity) }
+                .animation(theme.motion ? .easeInOut(duration: 0.6) : nil, value: look.backdrop)
+                .ignoresSafeArea()
+        }
         .overlay { if !model.config.welcomed { WelcomeView() } }
         .overlay(alignment: .bottom) { Toast() }
         .dressed(.settings)
@@ -179,6 +168,7 @@ struct RootView: View {
         switch model.place {
         case .apps: LauncherPage()
         case .part(let part): PartPage(part: part)
+        case .guides(let id): GuidesPage(id: id)
         case .look: LookPage()
         case .players: PlayersPage()
         case .news: NewsPage()
@@ -190,11 +180,19 @@ struct RootView: View {
 }
 
 struct PartPage: View {
+    @EnvironmentObject var model: SettingsModel
     let part: Part
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             PartHead(part: part)
+            if model.showing == part, let guide = Guides.of(part.rawValue) {
+                GuideCard(guide: guide) {
+                    model.sawGuide(part.rawValue)
+                    withAnimation(Theme.shared.spring) { model.showing = nil }
+                }
+                .transition(.opacity)
+            }
             switch part {
             case .trackpad: TrackpadTabs()
             case .dock: DockPage()
@@ -215,6 +213,7 @@ struct PartPage: View {
 /// The pages of the trackpad, inside its own tab.
 struct TrackpadTabs: View {
     @EnvironmentObject var model: SettingsModel
+    @Namespace private var pill
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -223,6 +222,9 @@ struct TrackpadTabs: View {
             }
             .padding(4)
             .glass(Capsule(style: .circular), inside: true)
+            .animation(Theme.shared.spring, value: model.page)
+            .ticks(model.page)
+            Group {
             switch model.page {
             case .shapes: ShapesPage()
             case .ready: ReadyPage()
@@ -233,6 +235,8 @@ struct TrackpadTabs: View {
             case .quiet: QuietPage()
             default: PadPage()
             }
+            }
+            .id(model.page).arrive(0, rise: 10)
         }
     }
 
@@ -242,7 +246,7 @@ struct TrackpadTabs: View {
             Text(page.rawValue).font(.system(size: 12, weight: .semibold)).fixedSize()
                 .foregroundColor(chosen ? Ink.back : Ink.muted)
                 .padding(.horizontal, 11).frame(height: 27)
-                .background(Capsule(style: .circular).fill(chosen ? model.hot : Color.clear))
+                .background { if chosen { Capsule(style: .circular).fill(model.hot).matchedGeometryEffect(id: "tab", in: pill) } }
                 .contentShape(Capsule(style: .circular))
         }
         .buttonStyle(.plain)
@@ -253,6 +257,8 @@ struct TrackpadTabs: View {
 struct Sidebar: View {
     @EnvironmentObject var model: SettingsModel
     @ObservedObject private var theme = Theme.shared
+    @Namespace private var pill
+    @State private var over: Place?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -275,6 +281,7 @@ struct Sidebar: View {
             }
             }
             Divider().padding(.vertical, 5)
+            row(.guides(nil), "Tutorials", "graduationcap.fill")
             row(.look, "Look", "paintpalette.fill")
             row(.players, "Music App", "music.note")
             row(.news, "What's New", "sparkles", on: model.unseen ? true : nil)
@@ -287,14 +294,22 @@ struct Sidebar: View {
         .glass(round: 22, inside: true)
         .padding(10)
         .animation(theme.spring, value: model.config.parts.added)
+        .animation(theme.spring, value: model.place)
+        .ticks(model.place)
+    }
+
+    private func isOpen(_ place: Place) -> Bool {
+        if case .guides = place, case .guides = model.place { return true }
+        return model.place == place
     }
 
     private func row(_ place: Place, _ title: String, _ symbol: String, on: Bool? = nil) -> some View {
-        let chosen = model.place == place
+        let chosen = isOpen(place)
         return Button { model.place = place } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 20).foregroundColor(chosen ? Ink.back : model.hot)
+                Image(systemName: symbol).frame(width: 20).foregroundColor(chosen ? Ink.back : model.hot).pops(chosen, 1.2)
                 Text(title).foregroundColor(chosen ? Ink.back : Ink.sand).lineLimit(1).fixedSize()
+                    .offset(x: over == place && !chosen && theme.motion ? 3 : 0)
                 Spacer(minLength: 0)
                 if let on = on {
                     Circle().fill(on ? (chosen ? Ink.back : model.hot) : Color.clear).frame(width: 6, height: 6)
@@ -304,10 +319,14 @@ struct Sidebar: View {
             }
             .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 10).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(chosen ? model.hot : Color.clear))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+                if chosen { shape.fill(model.hot).matchedGeometryEffect(id: "row", in: pill) } else { shape.fill(Ink.veil.opacity(over == place ? 0.08 : 0)) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { on in withAnimation(theme.spring) { if on { over = place } else if over == place { over = nil } } }
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

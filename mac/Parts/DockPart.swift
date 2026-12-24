@@ -144,6 +144,8 @@ final class DockPart: NSObject, PartHost {
     }
 
     private func start() {
+        // It comes up from below the first time, like it does after hiding.
+        model.hidden = true
         let new = GlassPanel(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow))), place: .dock)
         new.show(DockView(model: model, part: self))
         panel = new
@@ -278,6 +280,7 @@ final class DockPart: NSObject, PartHost {
     // MARK: Pressing
 
     func press(_ tile: DockModel.Tile, _ spot: Spot) {
+        Haptic.tap()
         CardPopup.shared.closeIfOther(tile.id)
         switch tile.kind {
         case .app(let id):
@@ -313,6 +316,7 @@ final class DockPart: NSObject, PartHost {
     }
 
     func drop(_ urls: [URL], on tile: DockModel.Tile) {
+        Haptic.tap(.done)
         switch tile.kind {
         case .app(let id):
             guard let app = AppIcon.url(id) else { return }
@@ -431,27 +435,48 @@ struct DockTile: View {
     @State private var spot = Spot()
     @State private var target = false
     @State private var pressed = false
+    @State private var hop: CGFloat = 0
 
     private var size: CGFloat { model.size }
     private var hovering: Bool { model.hovered == tile.id }
+    private var raised: CGFloat {
+        let rise: CGFloat = model.settings.hover == .rise && hovering ? size * 0.16 : 0
+        return rise + hop
+    }
 
     var body: some View {
         face
             .frame(width: model.plainWidth(tile) * (isGadget ? 1 : scale), height: size * (isGadget ? 1 : scale))
             .scaleEffect(pressed ? 0.9 : (target ? 1.12 : 1), anchor: .bottom)
-            .offset(y: model.settings.hover == .rise && hovering ? -size * 0.16 : 0)
+            .offset(y: -raised)
             .overlay(alignment: .bottom) { if tile.running && model.settings.openDots { mark } }
             .overlay(alignment: .top) { if hovering && model.settings.names && !isGadget { label } }
             .background(SpotReader(spot: spot))
             .contentShape(Rectangle())
             .onHover { over in if over { model.hovered = tile.id } else if hovering { model.hovered = nil } }
-            .onTapGesture { part.press(tile, spot) }
+            .onTapGesture {
+                leap()
+                part.press(tile, spot)
+            }
             .onLongPressGesture(minimumDuration: 0.4, pressing: { now in withAnimation(theme.quick) { pressed = now } }, perform: { part.card(tile, spot) })
             .contextMenu { menu }
             .onDrop(of: [.fileURL], isTargeted: $target) { Drops.files($0) { part.drop($0, on: tile) } }
-            .animation(theme.spring, value: hovering)
+            .onChange(of: target) { over in if over { Haptic.tap(.line) } }
+            // It is open now, so it says hello.
+            .onChange(of: tile.running) { now in if now { leap(0.16) } }
+            .animation(theme.bouncy, value: hovering)
+            .animation(theme.bouncy, value: target)
             .accessibilityElement().accessibilityLabel(name).accessibilityAddTraits(.isButton)
             .accessibilityAction { part.press(tile, spot) }
+    }
+
+    /// An app that still has to start jumps higher than one that is already open.
+    private func leap(_ high: CGFloat? = nil) {
+        guard theme.motion else { return }
+        var much: CGFloat = 0.1
+        if case .app = tile.kind, !tile.running { much = 0.42 }
+        withAnimation(.easeOut(duration: 0.17)) { hop = size * (high ?? much) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { withAnimation(.interpolatingSpring(stiffness: 300, damping: 11)) { hop = 0 } }
     }
 
     private var isGadget: Bool {
@@ -495,7 +520,7 @@ struct DockTile: View {
 
     private var label: some View {
         Text(name).loud(12).fixedSize().padding(.horizontal, 10).frame(height: 24).glass(Capsule(style: .circular), strong: true)
-            .offset(y: -32).allowsHitTesting(false).transition(.opacity)
+            .offset(y: -32).allowsHitTesting(false).transition(.scale(scale: 0.7, anchor: .bottom).combined(with: .opacity))
     }
 
     @ViewBuilder private var menu: some View {
@@ -573,7 +598,7 @@ struct DownloadsCard: View {
             if files.isEmpty { Text("Nothing here yet.").quiet(12) }
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 4) {
-                    ForEach(files, id: \.self) { url in
+                    ForEach(Array(files.enumerated()), id: \.element) { i, url in
                         HStack(spacing: 10) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 28, height: 28)
                             Text(url.lastPathComponent).loud(12.5).lineLimit(1).truncationMode(.middle)
@@ -582,6 +607,7 @@ struct DownloadsCard: View {
                         .contentShape(Rectangle())
                         .onTapGesture { NSWorkspace.shared.open(url) }
                         .onDrag { NSItemProvider(object: url as NSURL) }
+                        .arrive(i < 10 ? i : -1, rise: 10)
                     }
                 }
             }

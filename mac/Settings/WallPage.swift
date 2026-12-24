@@ -68,7 +68,7 @@ struct WallpapersPage: View {
                     SwitchRow(title: "Every Space", line: "The same wallpaper on every desktop.", on: walls.everySpace)
                 }
             }
-            HStack(spacing: 6) {
+            Wrap {
                 ForEach(Painter.motifs.indices, id: \.self) { i in
                     Button(Painter.motifs[i]) {
                         onlyLiked = false
@@ -80,7 +80,7 @@ struct WallpapersPage: View {
             }
             if list.isEmpty { Text("Click the star on a wallpaper you like.").font(.system(size: 13)).foregroundColor(Ink.muted) }
             LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(list) { wall in card(wall) }
+                ForEach(Array(list.enumerated()), id: \.element) { i, wall in card(wall).arrive(i < 12 ? i : -1, rise: 12) }
             }
             HStack(spacing: 10) {
                 Button("Draw New Ones") { seeds[motif] = seed % 999 + 1 }.buttonStyle(SoftButton(color: model.hot, strong: true)).disabled(onlyLiked)
@@ -96,19 +96,22 @@ struct WallpapersPage: View {
         let liked = model.config.parts.wallpapers.favorites.contains(wall.text)
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
-            Button { model.config.parts.wallpapers.current = wall.text } label: {
+            Button {
+                Haptic.tap(.line)
+                withAnimation(Theme.shared.spring) { model.config.parts.wallpapers.current = wall.text }
+            } label: {
                 WallPicture(wall: wall).id(wall).clipShape(shape)
                     .overlay(shape.strokeBorder(chosen ? model.hot : Ink.veil.opacity(0.18), lineWidth: chosen ? 3 : 1))
                     .contentShape(shape)
             }
-            .buttonStyle(.plain).accessibilityLabel(wall.title).accessibilityAddTraits(chosen ? .isSelected : [])
+            .buttonStyle(.plain).lifts(1.03).accessibilityLabel(wall.title).accessibilityAddTraits(chosen ? .isSelected : [])
             HStack {
                 Text(Painter.palettes[wall.palette].name).font(.system(size: 12, weight: .semibold)).foregroundColor(chosen ? model.hot : Ink.sand)
                 Spacer()
                 Button {
                     if liked { model.config.parts.wallpapers.favorites.removeAll { $0 == wall.text } } else { model.config.parts.wallpapers.favorites.append(wall.text) }
-                } label: { Image(systemName: liked ? "star.fill" : "star").foregroundColor(liked ? model.hot : Ink.muted) }
-                    .buttonStyle(.plain).accessibilityLabel(liked ? "Remove From Favorites" : "Add To Favorites")
+                } label: { Image(systemName: liked ? "star.fill" : "star").foregroundColor(liked ? model.hot : Ink.muted).pops(liked, 1.5) }
+                    .buttonStyle(.plain).ticks(liked).accessibilityLabel(liked ? "Remove From Favorites" : "Add To Favorites")
             }
         }
     }

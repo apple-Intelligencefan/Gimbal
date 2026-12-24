@@ -10,15 +10,17 @@ struct PourView: View {
     let tint: Tint
     let kind: Pour
     let from: Date
+    /// The paint comes out of the camera, wherever that is.
+    var crown = Crown.webcam
     /// Only for pictures: one moment that stands still.
     var frozen: Double?
 
     var body: some View {
         if let t = frozen {
-            Canvas { context, size in PourView.paint(&context, size, tint, kind, t) }
+            Canvas { context, size in PourView.paint(&context, size, tint, kind, crown, t) }
         } else {
             TimelineView(.animation) { now in
-                Canvas { context, size in PourView.paint(&context, size, tint, kind, now.date.timeIntervalSince(from) / PourView.length) }
+                Canvas { context, size in PourView.paint(&context, size, tint, kind, crown, now.date.timeIntervalSince(from) / PourView.length) }
             }
         }
     }
@@ -28,25 +30,28 @@ struct PourView: View {
         return x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
     }
 
-    private static func paint(_ context: inout GraphicsContext, _ size: CGSize, _ tint: Tint, _ kind: Pour, _ t: Double) {
+    private static func paint(_ context: inout GraphicsContext, _ size: CGSize, _ tint: Tint, _ kind: Pour, _ crown: Crown, _ t: Double) {
+        let mouth = crown.mouth(Double(size.height))
         let color = GraphicsContext.Shading.color(tint.color)
         guard t < 1 else {
             context.fill(Path(CGRect(origin: .zero, size: size)), with: color)
             return
         }
         switch kind {
-        case .dots: dots(&context, size, color, t)
-        case .rings: rings(&context, size, tint, t)
-        default: liquid(&context, size, tint, t)
+        case .dots: dots(&context, size, color, mouth.y, t)
+        case .rings: rings(&context, size, tint, mouth.y, t)
+        // Nothing can run down from a camera that is somewhere else, so it grows out of the ring.
+        default: if crown.isAway { rings(&context, size, tint, mouth.y, t) } else { liquid(&context, size, tint, max(70, mouth.width * 0.8), t) }
         }
     }
 
     /// Paint that runs down, first in the middle, with waves and drops at its edge.
-    private static func liquid(_ context: inout GraphicsContext, _ size: CGSize, _ tint: Tint, _ t: Double) {
+    private static func liquid(_ context: inout GraphicsContext, _ size: CGSize, _ tint: Tint, _ mouth: Double, _ t: Double) {
         let w = Double(size.width), h = Double(size.height)
         func edge(_ x: Double) -> Double {
-            let off = abs(x / w - 0.5) * 2
-            let own = ease((t - off * off * 0.3) / 0.7)
+            // First only as wide as the camera's own place, and then to both sides.
+            let off = max(0, abs(x - w / 2) - mouth / 2) / (w / 2)
+            let own = ease((t - pow(off, 0.7) * 0.32) / 0.68)
             let calm = 1 - own
             // Narrow streams run ahead of the rest.
             let stream = pow(max(0, sin(x / w * 23 + 1.3) * 0.6 + sin(x / w * 41) * 0.4), 3) * 0.24 * sin(own * .pi)
@@ -76,13 +81,13 @@ struct PourView: View {
     }
 
     /// Gimbal's own dots, growing until they touch.
-    private static func dots(_ context: inout GraphicsContext, _ size: CGSize, _ color: GraphicsContext.Shading, _ t: Double) {
-        let step = max(26, Double(size.width) / 46), far = hypot(Double(size.width) / 2, Double(size.height))
+    private static func dots(_ context: inout GraphicsContext, _ size: CGSize, _ color: GraphicsContext.Shading, _ from: Double, _ t: Double) {
+        let step = max(26, Double(size.width) / 46), far = hypot(Double(size.width) / 2, Double(size.height) - from)
         var path = Path()
         for r in 0...Int(Double(size.height) / step) {
             for c in 0...Int(Double(size.width) / step) {
                 let x = (Double(c) + 0.5) * step, y = (Double(r) + 0.5) * step
-                let away = hypot(x - Double(size.width) / 2, y) / far
+                let away = hypot(x - Double(size.width) / 2, y - from) / far
                 let own = ease((t - away * 0.62) / 0.36)
                 guard own > 0 else { continue }
                 // Half the diagonal of a square covers its corners as well.
@@ -94,8 +99,8 @@ struct PourView: View {
     }
 
     /// Waves around the camera, like a stone in water.
-    private static func rings(_ context: inout GraphicsContext, _ size: CGSize, _ tint: Tint, _ t: Double) {
-        let far = hypot(Double(size.width) / 2, Double(size.height)) * 1.05, middle = CGPoint(x: size.width / 2, y: 0)
+    private static func rings(_ context: inout GraphicsContext, _ size: CGSize, _ tint: Tint, _ from: Double, _ t: Double) {
+        let far = hypot(Double(size.width) / 2, Double(size.height) - from) * 1.05, middle = CGPoint(x: Double(size.width) / 2, y: from)
         func circle(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: middle.x - r, y: middle.y - r, width: r * 2, height: r * 2)) }
         for i in 1...4 {
             let own = ease(t * 1.35 + 0.1 - 0.05 * Double(4 - i) * 0.6) * far + Double(i) * 34 * sin(min(1, t) * .pi)

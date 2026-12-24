@@ -13,7 +13,7 @@ using System.Windows.Media.Effects;
 
 namespace Gimbal {
     /// <summary>Colors, letters and the small controls that everything is made of.</summary>
-    static class Look {
+    static partial class Look {
         public static Color Ink = Hex("0E0B0A"), Panel = Hex("181211"), Raised = Hex("221917"), Sand = Hex("F3E9E1"), Muted = Hex("A08F85"), Dot = Hex("4A3A34");
         /// <summary>A thin layer on glass: white on dark, dark on light.</summary>
         public static Color Veil = Colors.White;
@@ -161,20 +161,25 @@ namespace Gimbal {
             var b = new Button { Content = line, Style = (Style)Application.Current.FindResource(strong ? "Strong" : "Pill") };
             AutomationProperties.SetName(b, text);
             b.Click += (s, e) => press();
-            return b;
+            return Lift(b, 1.03);
         }
 
         public static Button Round(string glyph, string name, Action press, double size = 32, double icon = 14) {
             var b = new Button { Content = Glyph(glyph, icon, Sand), Width = size, Height = size, ToolTip = name, Style = (Style)Application.Current.FindResource("Round") };
             AutomationProperties.SetName(b, name);
             b.Click += (s, e) => { e.Handled = true; press(); };
-            return b;
+            return Lift(b, 1.09);
         }
 
         public static ToggleButton Switch(string name, bool on, Action<bool> set) {
             var t = new ToggleButton { IsChecked = on, Style = (Style)Application.Current.FindResource("Switch") };
             AutomationProperties.SetName(t, name);
-            t.Click += (s, e) => set(t.IsChecked == true);
+            t.Click += (s, e) => {
+                var now = t.IsChecked == true;
+                set(now);
+                // The knob slides across instead of jumping.
+                if (Store.Now.Motion && t.Template.FindName("k", t) is FrameworkElement knob) Joints(knob).place.BeginAnimation(TranslateTransform.XProperty, Run(now ? -18 : 18, 0, 0.36, Springy));
+            };
             return t;
         }
 

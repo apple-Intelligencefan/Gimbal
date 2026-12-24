@@ -437,6 +437,8 @@ namespace Gimbal {
             View.Clear();
             Show();
             Look.Fade(this, 1, 0.12);
+            // Quick, because your finger is already on its way.
+            if (Content is System.Windows.Controls.Border b && b.Child is FrameworkElement body) Look.Bounce(body, 0.93);
         }
 
         public void Vanish() => Look.Fade(this, 0, 0.18, () => { if (Opacity < 0.05) Hide(); });

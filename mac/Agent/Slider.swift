@@ -108,7 +108,10 @@ final class SliderDriver {
 /// Turns the sound or the brightness on a line of its own, so the display never waits for the Mac's answer.
 /// When the finger is faster, only the newest level is used.
 final class Dial {
-    static let sound = Dial(Sound.set), light = Dial(Light.set)
+    // Written out on two lines on purpose. As `sound = Dial(Sound.set), light = Dial(Light.set)` in one line, Apple's compiler
+    // gave both the first one, and the brightness turned the volume.
+    static let sound = Dial { level in Sound.set(level) }
+    static let light = Dial { level in Light.set(level) }
 
     private let work: (Double) -> Void
     private let line = DispatchQueue(label: "local.gimbal.dial", qos: .userInteractive)

@@ -13,6 +13,24 @@ enum ColorsDemo {
         model.live = Tint(hex: "E0452B")!
         model.state = .holding(0.62)
         save("colors-hold")
+        // Every kind of Mac.
+        for (name, crown) in [("notch", Crown.notch(width: 200, height: 37)), ("island", Crown.island(width: 190, height: 24)), ("away", Crown.away(name: "HD Pro Webcam"))] {
+            model.crown = crown
+            model.stage = .aiming
+            save("colors-hold-" + name)
+        }
+        model.crown = .notch(width: 200, height: 37)
+        model.tint = Tint(hex: "E0452B")!
+        model.stage = .pouring
+        model.pour = .liquid
+        model.pouredAt = Date().addingTimeInterval(-0.25)
+        save("colors-flow-notch", wait: 0.4)
+        model.crown = .island(width: 190, height: 24)
+        model.stage = .result
+        model.message = "#E0452B is copied."
+        save("colors-copied-island")
+        model.message = nil
+        model.crown = .webcam
         model.tint = Tint(hex: "E0452B")!
         for kind in [Pour.liquid, .dots, .rings] {
             Pictures.save("colors-pour-\(kind.rawValue)", 1440, 900, ZStack {

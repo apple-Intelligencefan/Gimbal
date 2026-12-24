@@ -17,7 +17,7 @@ namespace Gimbal {
         readonly StackPanel side = new StackPanel();
         readonly Border page = new Border();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 26, 28, 28) };
-        string now = "apps", drawn = "";
+        string now = "apps", drawn = "", moved = "";
         string PageKey => now + Store.Now.LookKey() + string.Join(",", Store.Now.Added);
 
         public Launcher() {
@@ -28,7 +28,8 @@ namespace Gimbal {
             Icon = BitmapFrame.Create(About.Icon());
             SourceInitialized += (s, e) => Native.Dark(new System.Windows.Interop.WindowInteropHelper(this).Handle);
             var root = new Grid();
-            root.Children.Add(new DotFloor());
+            root.Children.Add(floor);
+            Floor();
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(214) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -39,14 +40,31 @@ namespace Gimbal {
             g.Children.Add(scroll);
             root.Children.Add(g);
             Content = root;
-            Action changed = () => { if (drawn != PageKey) Draw(); else DrawSide(); };
+            Action changed = () => { Floor(); if (drawn != PageKey) Draw(); else DrawSide(); };
             Store.Changed += changed;
             Closed += (s, e) => Store.Changed -= changed;
             if (!Store.Now.Welcomed) now = "welcome";
             Draw();
         }
 
-        public void Open(string where) { now = where; scroll.ScrollToTop(); Draw(); }
+        public void Open(string where) { if (where != now) { if (where != "guides") reading = null; if (where != teach) teach = null; } now = where; moved = ""; scroll.ScrollToTop(); Draw(); }
+        /// <summary>For the pictures: one tutorial.</summary>
+        public void Read(string id) { reading = id; Open("guides"); }
+
+        readonly Grid floor = new Grid();
+        string laid = "";
+        /// <summary>Another background fades in over the one that was there.</summary>
+        void Floor() {
+            var want = Store.Now.Back + Store.Now.BackMoves + Store.Now.Motion + Store.Now.LookKey();
+            if (want == laid) return;
+            var first = laid == "";
+            laid = want;
+            var b = new Backdrop(Store.Now.Back);
+            floor.Children.Add(b);
+            if (first || !Store.Now.Motion) { while (floor.Children.Count > 1) floor.Children.RemoveAt(0); return; }
+            b.Opacity = 0;
+            Look.Fade(b, 1, 0.45, () => { var at = floor.Children.IndexOf(b); while (at-- > 0) floor.Children.RemoveAt(0); });
+        }
 
         void Draw() {
             if (PartInfo.All.Any(p => p.Id == now) && !Store.Now.Added.Contains(now)) now = "apps";
@@ -62,12 +80,17 @@ namespace Gimbal {
                 case "about": p = AboutPage(); break;
                 case "news": p = NewsPage(); break;
                 case "feedback": p = FeedbackPage(); break;
+                case "guides": p = GuidesPage(); break;
                 default: p = AppPage(PartInfo.Of(now)); break;
             }
             p.MaxWidth = 860;
             p.HorizontalAlignment = HorizontalAlignment.Stretch;
             page.Child = p;
-            if (Store.Now.Motion) { p.Opacity = 0; Look.Fade(p, 1, 0.16); }
+            // The pieces of a page follow each other in.
+            if (drawn != moved) {
+                moved = drawn;
+                if (p is Panel all) { var n = 0; foreach (FrameworkElement e in all.Children) if (!(e is Look.Tiles)) Look.Appear(e, 16, Math.Min(n++, 8) * 0.035); }
+            }
         }
 
         void DrawSide() {
@@ -89,6 +112,7 @@ namespace Gimbal {
             if (Store.Now.Added.Count > 0) side.Children.Add(Look.At(Look.Quiet("Your Apps", 11), 8, 12, 0, 5));
             foreach (var p in PartInfo.All.Where(p => Store.Now.Added.Contains(p.Id))) Row(p.Id, p.Title, p.Glyph, Store.Now.IsOn(p.Id));
             side.Children.Add(Look.At(Look.Quiet("Gimbal", 11), 8, 12, 0, 5));
+            Row("guides", "Tutorials", "\uE7BE");
             Row("look", "Look", "\uE790");
             Row("news", "What's New", "\uE789", WhatsNew.Unseen ? true : (bool?)null);
             Row("feedback", "Feedback", "\uE939");
@@ -122,10 +146,12 @@ namespace Gimbal {
                 ((FrameworkElement)icon.Child).VerticalAlignment = VerticalAlignment.Center;
                 var line = Look.Quiet(p.Line, 12);
                 line.Height = 64;
-                var press = added ? Look.Push("Open", () => Open(id)) : Look.Push("Add", () => { Hub.Switch(id, true); Open(id); }, true);
+                var press = added ? Look.Push("Open", () => Open(id)) : Look.Push("Add", () => { if (!Guide.Seen(id)) teach = id; Hub.Switch(id, true); Open(id); }, true);
                 press.HorizontalAlignment = HorizontalAlignment.Left;
                 var card = Look.Plate(Look.Column(9, icon, Look.Text(p.Title, 16, true), line, press));
                 card.Margin = new Thickness(7);
+                Look.Lift(card, 1.018);
+                Look.Appear(card, 22, 0.05 + grid.Children.Count * 0.035);
                 grid.Children.Add(card);
             }
             if (WhatsNew.Unseen) {
@@ -134,7 +160,48 @@ namespace Gimbal {
                 return Page("Apps", "Add an app and it gets its own tab. What you do not add uses nothing.",
                     Look.Plate(Look.Column(14, Look.Ends(Look.Text("New In " + About.Version, 16, true).Middle(), got), WhatsNew.List())), grid);
             }
+            if (!Guide.Seen("start")) {
+                var hello = Look.Line(13, Look.Glyph("\uE7BE", 20), Look.Column(2, Look.Text("New Here?", 14, true), Look.Quiet("See in a minute how Gimbal works. Every app has its own tutorial too.", 12.5)));
+                var both = Look.Line(8, Look.Push("Not Now", () => { Guide.Saw("start"); Open("apps"); }), Look.Push("Show Me", () => { reading = "start"; Open("guides"); }, true));
+                return Page("Apps", "Add an app and it gets its own tab. What you do not add uses nothing.", Look.Plate(Look.Ends(hello, both), 16), grid);
+            }
             return Page("Apps", "Add an app and it gets its own tab. What you do not add uses nothing.", grid);
+        }
+
+        /// <summary>The app whose tutorial is open in its tab, and the one on the Tutorials page.</summary>
+        string teach, reading;
+
+        FrameworkElement GuidesPage() {
+            var guide = reading == null ? null : Guide.All.FirstOrDefault(g => g.Id == reading);
+            if (guide != null) {
+                void Back() { reading = null; Open("guides"); }
+                var part = guide.Part;
+                var added = part != null && Store.Now.Added.Contains(part.Id);
+                var go = part == null ? null : Look.Push((added ? "Open " : "Add ") + part.Title, () => { if (!added) Hub.Switch(part.Id, true); reading = null; Open(part.Id); }, !added);
+                return Look.Column(16, Look.Ends(Look.Push("All Tutorials", Back, false, "\uE72B"), go), Look.Column(3, Look.Text(guide.Name, 26, true), Look.Quiet(guide.Line, 13)),
+                    new GuideCard(guide, true, () => { Guide.Saw(guide.Id); Back(); }));
+            }
+            var grid = new Look.Tiles(250) { Margin = new Thickness(-6, 0, -6, 0) };
+            foreach (var one in Guide.All) {
+                var g = one;
+                var seen = Guide.Seen(g.Id);
+                var icon = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(12), Background = Look.B(Look.Hot), VerticalAlignment = VerticalAlignment.Top, Child = Look.Glyph(g.Part?.Glyph ?? "\uE7BE", 18, Look.OnHot) };
+                var line = Look.Quiet(g.Line, 12);
+                line.Height = 34;
+                var words = Look.Column(3, Look.Text(g.Name, 14.5, true), line, Look.Text(seen ? "\u2713 Seen" : g.Steps.Count + " Steps", 11, true, seen ? Look.Hot : Look.Muted));
+                words.Margin = new Thickness(13, 0, 0, 0);
+                var both = new DockPanel();
+                DockPanel.SetDock(icon, Dock.Left);
+                both.Children.Add(icon);
+                both.Children.Add(words);
+                var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(6), Content = Look.Plate(both, 15) };
+                System.Windows.Automation.AutomationProperties.SetName(b, g.Name);
+                b.Click += (s, e) => { reading = g.Id; Open("guides"); };
+                Look.Lift(b, 1.02);
+                Look.Appear(b, 18, grid.Children.Count * 0.03);
+                grid.Children.Add(b);
+            }
+            return Page("Tutorials", "See how everything works, one step at a time.", grid);
         }
 
         FrameworkElement AppPage(PartInfo p) {
@@ -142,8 +209,11 @@ namespace Gimbal {
             more.ToolTip = "Its settings stay for when you add it again.";
             var toggle = Look.Switch(p.Title, Store.Now.IsOn(p.Id), on => Hub.Switch(p.Id, on));
             toggle.VerticalAlignment = VerticalAlignment.Center;
-            var head = Look.Ends(Look.Column(3, Look.Text(p.Title, 26, true), Look.Quiet(p.Line, 13)), Look.Line(14, more, toggle), 20);
+            var how = Look.Push(teach == p.Id ? "Hide Tutorial" : "How It Works", () => { teach = teach == p.Id ? null : p.Id; Open(p.Id); });
+            if (!Guide.Seen(p.Id)) how.BorderBrush = Look.B(Look.Hot);
+            var head = Look.Ends(Look.Column(3, Look.Text(p.Title, 26, true), Look.Quiet(p.Line, 13)), Look.Line(10, how, more, toggle), 20);
             var all = new List<UIElement> { head };
+            if (teach == p.Id && Guide.Of(p.Id) is Guide guide) all.Add(new GuideCard(guide, false, () => { teach = null; Guide.Saw(p.Id); Open(p.Id); }));
             switch (p.Id) {
                 case "trackpad": all.AddRange(PadPages()); break;
                 case "dock": all.AddRange(DockPages()); break;
@@ -381,22 +451,49 @@ namespace Gimbal {
             yield return Look.Section("Every Day", Look.SwitchRow("A New One Every Day", "Gimbal chooses.", w.Daily, v => Do(() => w.Daily = v)));
             var colors = new WrapPanel();
             var grid = new Look.Tiles(210) { Margin = new Thickness(-6, 4, -6, 0) };
-            var theme = w.Theme;
+            var theme = Walls.Known(w.Theme);
+            var number = Math.Max(1, w.Number);
+            var dots = new List<(string id, Ellipse ring)>();
             void Fill() {
+                Walls.Forget();
                 grid.Children.Clear();
+                foreach (var d in dots) d.ring.Opacity = d.id == theme ? 1 : 0;
+                var n = 0;
                 foreach (var one in Walls.Styles) {
                     var style = one;
-                    var shot = new Image { Source = Walls.Paint(style.id, theme, 384, 216), Stretch = Stretch.Uniform };
-                    shot.SizeChanged += (s, e) => shot.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
-                    var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), Padding = new Thickness(6), Content = Look.Column(5, shot, Look.Text(style.title, 12, true)) };
+                    var chosen = Walls.Known(w.Style) == style.id && Walls.Known(w.Theme) == theme && w.Number == number;
+                    var shot = new Image { Stretch = Stretch.UniformToFill };
+                    var frame = new Border { Background = Look.B(Look.Raised), CornerRadius = new CornerRadius(12), Child = shot };
+                    frame.SizeChanged += (s, e) => { if (e.WidthChanged) frame.Height = frame.ActualWidth * 0.5625; frame.Clip = new RectangleGeometry(new Rect(0, 0, frame.ActualWidth, frame.ActualWidth * 0.5625), 12, 12); };
+                    Walls.Preview(style.id, theme, number, made => { shot.Source = made; Look.Appear(shot, 0, 0); });
+                    var ring = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(2.5), BorderBrush = chosen ? Look.B(Look.Hot) : Brushes.Transparent, Padding = new Thickness(1.5), Child = frame };
+                    var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), Padding = new Thickness(6), Content = Look.Column(5, ring, Look.Text(style.title, 12, true)) };
                     System.Windows.Automation.AutomationProperties.SetName(b, style.title);
-                    b.Click += (s, e) => WallPart.Set(style.id, theme);
+                    b.Click += (s, e) => {
+                        WallPart.Set(style.id, theme, number);
+                        foreach (Button o in grid.Children) ((Border)((Panel)o.Content).Children[0]).BorderBrush = Brushes.Transparent;
+                        ring.BorderBrush = Look.B(Look.Hot);
+                        Look.Bounce(ring);
+                    };
+                    Look.Lift(b);
+                    Look.Appear(b, 10, Math.Min(n++, 12) * 0.02);
                     grid.Children.Add(b);
                 }
             }
-            foreach (var one in Walls.Colors) { var c = one; var b = Look.Push(c.title, () => { theme = c.id; Fill(); }); b.Margin = new Thickness(0, 0, 7, 7); b.BorderBrush = Look.B(Look.Hex(c.bright)); b.BorderThickness = new Thickness(1.4); colors.Children.Add(b); }
+            foreach (var one in Walls.Colors) {
+                var c = one;
+                var ring = new Ellipse { Width = 34, Height = 34, Stroke = Look.B(Look.Sand), StrokeThickness = 2, Opacity = 0 };
+                dots.Add((c.Id, ring));
+                var dot = new Ellipse { Width = 25, Height = 25, Fill = new LinearGradientBrush(Look.Hex(c.Dark ? c.Glow : c.Top), Look.Hex(c.Dark ? c.Mid : c.Accent), 60) };
+                var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), Padding = new Thickness(3), ToolTip = c.Title, Content = new Grid { Children = { ring, dot } } };
+                System.Windows.Automation.AutomationProperties.SetName(b, c.Title);
+                b.Click += (s, e) => { theme = c.Id; Fill(); Look.Bounce(dot); };
+                Look.Lift(b);
+                colors.Children.Add(b);
+            }
             Fill();
-            yield return Look.Section("Click One To Use It", colors, grid);
+            yield return Look.Section("Click One To Use It", colors, grid,
+                Look.At(Look.Push("Draw New Ones", () => { number = number % 999 + 1; Fill(); }, true), 6, 10));
         }
 
         // ---- Look, test, about
@@ -413,11 +510,37 @@ namespace Gimbal {
             }
             return Page("Look", "One color and one kind of glass for everything.",
                 Look.Section("Color", row, Look.Row("Your Own Color", "Six letters and numbers, such as E5402B.", Look.Field("Your Own Color", c.CustomHex, t => { t = t.Trim().TrimStart('#'); if (t.Length == 6 && t.All(Uri.IsHexDigit)) Do(() => { c.CustomHex = t.ToUpperInvariant(); c.Theme = "custom"; }); }, 110))),
+                Look.Section("Background", Backs(), Look.SwitchRow("It Moves", "Only while you look at this window, so it costs nothing the rest of the time.", c.BackMoves, v => Do(() => c.BackMoves = v))),
                 Look.Section("Light Or Dark",
                     Look.Row("Gimbal Is", "Like Windows changes together with your PC.", Look.Pick("Light Or Dark", new[] { ("dark", "Dark"), ("light", "Light"), ("system", "Like Windows"), ("color", "A Color") }, c.Skin, v => Do(() => c.Skin = v))),
                     Look.Row("That Color", "Six letters and numbers, such as 143B4A.", Look.Field("That Color", c.SkinHex, t => { t = t.Trim().TrimStart('#'); if (t.Length == 6 && t.All(Uri.IsHexDigit)) Do(() => { c.SkinHex = t.ToUpperInvariant(); c.Skin = "color"; }); }, 110))),
                 Look.Section("Music App", Look.Row("Play, Next And Skip Are For", "Whatever Plays follows the app that makes sound.", Look.Pick("Music App", Music.Players.Select(p => (p.id, p.title)), c.Player, v => Do(() => c.Player = v)))),
                 Look.Section("Glass", Look.SliderRow("Darkness", "Lower lets more of your screen through.", c.Glass, 0.4, 1, v => Math.Round(v * 100) + "%", v => Do(() => c.Glass = v)), Look.SwitchRow("Dots", "The floor of dots behind everything.", c.Dots, v => Do(() => c.Dots = v)), Look.SwitchRow("Animations", "Everything glides instead of jumping.", c.Motion, v => Do(() => c.Motion = v))));
+        }
+
+        /// <summary>A small moving sample of every background.</summary>
+        static FrameworkElement Backs() {
+            var grid = new Look.Tiles(128) { Margin = new Thickness(-5, 0, -5, 4) };
+            foreach (var one in Backdrop.Kinds) {
+                var id = one.id;
+                var on = Store.Now.Back == id;
+                var picture = new Backdrop(id, true) { Height = 72 };
+                var frame = new Border { CornerRadius = new CornerRadius(10), Child = picture };
+                frame.SizeChanged += (s, e) => frame.Clip = new RectangleGeometry(new Rect(e.NewSize), 10, 10);
+                var ring = new Border { CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(2.5), Padding = new Thickness(1.5), BorderBrush = on ? Look.B(Look.Hot) : Brushes.Transparent, Child = frame };
+                var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), Padding = new Thickness(5), Content = Look.Column(4, ring, Look.Text(one.title, 11.5, true, on ? Look.Hot : Look.Sand)) };
+                System.Windows.Automation.AutomationProperties.SetName(b, one.title);
+                b.Click += (s, e) => {
+                    foreach (Button o in grid.Children) { var all = (Panel)o.Content; ((Border)all.Children[0]).BorderBrush = Brushes.Transparent; ((TextBlock)all.Children[1]).Foreground = Look.B(Look.Sand); }
+                    ring.BorderBrush = Look.B(Look.Hot);
+                    ((TextBlock)((Panel)b.Content).Children[1]).Foreground = Look.B(Look.Hot);
+                    Look.Bounce(ring);
+                    Do(() => Store.Now.Back = id);
+                };
+                Look.Lift(b);
+                grid.Children.Add(b);
+            }
+            return grid;
         }
 
         FrameworkElement NewsPage() {

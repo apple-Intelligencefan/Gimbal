@@ -33,6 +33,8 @@ namespace Gimbal {
             Try("windows", Windows_);
             Try("walls", Walls_);
             Try("clipboard", Clips);
+            Try("tutorials", Guides_);
+            Try("backgrounds", Backs_);
             Try("widgets", Widgets);
             Try("pages", Pages);
             var line = good + " of " + (good + bad) + " checks passed";
@@ -186,13 +188,42 @@ namespace Gimbal {
             Expect(left.Left == 108 && right.Left - left.Right == 8 && right.Right == 1092, "the gap is the same everywhere: " + (right.Left - left.Right));
         }
 
+        static void Guides_() {
+            foreach (var p in PartInfo.All) {
+                var g = Guide.Of(p.Id);
+                Expect(g != null && g.Steps.Count >= 3 && g.Tips.Count > 0 && g.Help.Count > 0, p.Title + " has a tutorial");
+            }
+            Expect(Guide.All.Any(g => g.Id == "start") && Guide.All.All(g => g.Id == "start" || g.Part != null), "only tutorials of apps that Windows has");
+            foreach (var g in Guide.All) foreach (var s in g.Steps) {
+                var pen = new DrawingVisual();
+                using (var d = pen.RenderOpen()) foreach (var t in new[] { 0, 0.3, 0.77, 1 }) foreach (var one in s.Scene) one.Draw(d, t, 1, 1);
+                Expect(!pen.ContentBounds.IsEmpty && !Guide.Words(s.Line).Contains("{") && s.Seconds > 1, g.Name + ", " + s.Title);
+                foreach (var word in new[] { "\u2318", "\u2325", "Finder", "macOS", "your Mac", "System Settings" }) Expect(!s.Line.Contains(word) && !s.Scene.Any(x => (x.Text ?? "").Contains(word)), g.Name + " says nothing about a Mac: " + s.Title);
+            }
+            foreach (var g in Guide.All) foreach (var line in g.Tips.Concat(g.Help.Select(h => h.line))) Expect(!line.Contains("\u2318") && !line.Contains("macOS") && !line.Contains("your Mac"), g.Name + ": " + line);
+        }
+
+        static void Backs_() {
+            foreach (var b in Backdrop.Kinds) {
+                var e = new Backdrop(b.id);
+                var a = Dots(Pictures.Draw(e, 200, 130));
+                var again = new Backdrop(b.id) { T = 9.5 };
+                Expect(a.Distinct().Count() > (b.id == "plain" ? 0 : 8), b.title + " is a background");
+                Expect(b.id == "plain" || b.id == "glow" || !a.SequenceEqual(Dots(Pictures.Draw(again, 200, 130))), b.title + " moves");
+            }
+        }
+
         static void Walls_() {
             foreach (var s in Walls.Styles) {
-                var a = Dots(Walls.Paint(s.id, Walls.Colors[0].id, 160, 100));
+                var a = Dots(Walls.Paint(s.id, Walls.Colors[0].Id, 160, 100));
                 Expect(a.Distinct().Count() > 12, s.title + " is a picture");
-                Expect(a.SequenceEqual(Dots(Walls.Paint(s.id, Walls.Colors[0].id, 160, 100))), s.title + " is the same every time");
+                Expect(a.SequenceEqual(Dots(Walls.Paint(s.id, Walls.Colors[0].Id, 160, 100))), s.title + " is the same every time");
             }
-            Expect(Walls.Styles.Length * Walls.Colors.Length == 80, "80 wallpapers");
+            Expect(Walls.Styles.Length * Walls.Colors.Length == 720, "720 wallpapers");
+            Expect(Walls.Styles.Select(s => s.id).Distinct().Count() == 30 && Walls.Colors.Select(c => c.Id).Distinct().Count() == 24, "every drawing and every color has its own name");
+            foreach (var old in new[] { "peaks", "waves", "orbits", "dots", "rings", "stripes", "planet", "rocket", "aurora", "dunes" }) Expect(Walls.Styles.Any(s => s.id == Walls.Known(old)), "the old drawing " + old + " still exists");
+            foreach (var old in new[] { "ember", "copper", "polar", "violet", "graphite", "sand", "dusk", "moss" }) Expect(Walls.Colors.Any(c => c.Id == Walls.Known(old)), "the old color " + old + " still exists");
+            Expect(!Dots(Walls.Paint("city", "neon", 160, 100, 1)).SequenceEqual(Dots(Walls.Paint("city", "neon", 160, 100, 2))), "another number is another drawing");
         }
 
         static byte[] Dots(BitmapSource s) {
@@ -274,12 +305,15 @@ namespace Gimbal {
             first.Close();
             Store.Now.Added.Clear(); Store.Now.On.Clear();
             foreach (var p in PartInfo.All) { Store.Now.Added.Add(p.Id); Store.Now.On.Add(p.Id); }
-            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about", "news", "feedback" }) {
+            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about", "news", "feedback", "guides" }) {
                 var w = new Launcher();
                 w.Open(id);
                 Save(dir, "page-" + id, (FrameworkElement)w.Content, 1040, id == "trackpad" ? 1500 : 760);
                 w.Close();
             }
+            foreach (var id in new[] { "start", "trackpad", "island", "clipboard" }) { var w = new Launcher(); w.Read(id); Save(dir, "guide-" + id, (FrameworkElement)w.Content, 1040, 760); w.Close(); }
+            foreach (var one in Backdrop.Kinds) { Store.Now.Back = one.id; var w = new Launcher(); w.Open("about"); Save(dir, "back-" + one.id, (FrameworkElement)w.Content, 1040, 700); w.Close(); }
+            Store.Now.Back = "sea";
             Store.Now.Welcomed = true;
             Store.Now.SeenNews = "";
             foreach (var skin in new[] { "light", "color" }) {
@@ -308,8 +342,8 @@ namespace Gimbal {
             drawn.Form(Library.Points("a 0.5 0.5 0.13 0.2 58 300"), Library.Shape("C", new PadAction("search")));
             Save(dir, "pad-drawn", drawn, 460, 300);
             var walls = new WrapPanel { Width = 1000 };
-            foreach (var one in Walls.Styles) walls.Children.Add(new Image { Source = Walls.Paint(one.id, Walls.Colors[walls.Children.Count % Walls.Colors.Length].id, 480, 270), Width = 240, Height = 135, Margin = new Thickness(5) });
-            Save(dir, "wallpapers", walls, 1000, 450);
+            foreach (var one in Walls.Styles) walls.Children.Add(new Image { Source = Walls.Paint(one.id, Walls.Colors[(walls.Children.Count * 7) % Walls.Colors.Length].Id, 480, 270), Width = 240, Height = 135, Margin = new Thickness(5) });
+            Save(dir, "wallpapers", walls, 1000, 1180);
             return File.Exists(Path.Combine(dir, "trouble.txt")) ? 1 : 0;
         }
     }

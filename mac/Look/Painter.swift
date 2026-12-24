@@ -28,7 +28,7 @@ struct WallID: Hashable, Identifiable {
 
     /// The same drawing in the colors for the other half of the day.
     var partner: WallID {
-        let pairs = [0: 8, 8: 0, 3: 10, 10: 3, 1: 9, 9: 1, 4: 11, 11: 4, 5: 12, 12: 5, 7: 14, 14: 7, 6: 13, 13: 6]
+        let pairs = [0: 8, 8: 0, 3: 10, 10: 3, 1: 9, 9: 1, 4: 11, 11: 4, 5: 12, 12: 5, 7: 14, 14: 7, 6: 13, 13: 6, 15: 20, 20: 15, 16: 21, 21: 16, 17: 22, 22: 17, 18: 23, 23: 18]
         return WallID(motif: motif, palette: pairs[palette] ?? palette, seed: seed)
     }
 
@@ -80,7 +80,7 @@ enum Painter {
         var sun: Tone { dark ? accent.to(.white, 0.55) : glow.to(.white, 0.75) }
     }
 
-    static let motifs = ["Ridges", "Dunes", "Ocean", "Aurora", "Moonrise", "Orbit", "Launch", "Dot Matrix", "Silk", "Glass"]
+    static let motifs = ["Ridges", "Dunes", "Ocean", "Aurora", "Moonrise", "Orbit", "Launch", "Dot Matrix", "Silk", "Glass"] + Pen.motifs
 
     static let palettes = [
         Palette5("Ember", true, "120908", "4A1812", "E5402B", "0A0504", "F0A06A"),
@@ -98,6 +98,15 @@ enum Painter {
         Palette5("Meadow", false, "DDEACA", "B1CD8E", "FCFFF0", "4B6A35", "86BF62"),
         Palette5("Lagoon", false, "C5E6E6", "7FC4C6", "F8FFFF", "28646A", "3FA8AC"),
         Palette5("Haze", false, "DEDEE3", "B9BBC4", "FFFFFF", "5F626C", "8D9096"),
+        Palette5("Abyss", true, "04100F", "0C3A3C", "3FB8AF", "020807", "C9FFF2"),
+        Palette5("Rose Gold", true, "150C0D", "53282F", "E39A8C", "0B0506", "FFE1D2"),
+        Palette5("Neon", true, "0B0620", "3A1470", "FF4FA3", "060312", "5DE8FF"),
+        Palette5("Gold", true, "100C05", "453414", "E9B44C", "080602", "FFEFC2"),
+        Palette5("Crimson", true, "12050A", "5A0F26", "F0325A", "090206", "FFC2B8"),
+        Palette5("Mint", false, "CDEBDD", "93D2B7", "F5FFF9", "2F6B55", "2FA57C"),
+        Palette5("Peach", false, "FBDCCB", "F6B596", "FFF6EC", "96503A", "F0705A"),
+        Palette5("Lilac", false, "DCD3F0", "B7A5E0", "FAF6FF", "56427F", "8E6AD8"),
+        Palette5("Sunlight", false, "F8E8BC", "F0CE76", "FFFDF0", "8A6420", "E89A1E"),
     ]
 
     /// `fine` draws with more shades and mixes them, so a dark sky shows no stripes.
@@ -110,7 +119,13 @@ enum Painter {
         // Counts from the top, which is how the drawings were designed.
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
-        Brush(context, wall, Double(width), Double(height)).draw()
+        let motif = motifs[wall.motif]
+        if Pen.motifs.contains(motif) {
+            context.clip(to: CGRect(x: 0, y: 0, width: width, height: height))
+            Pen(context, wall, Double(width), Double(height)).draw(motif)
+        } else {
+            Brush(context, wall, Double(width), Double(height)).draw()
+        }
         return fine ? mixed(context, width, height, space) : context.makeImage()
     }
 

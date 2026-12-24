@@ -5,6 +5,8 @@ final class WidgetState: ObservableObject {
     @Published var item: PlacedGadget
     @Published var shown = true
     @Published var locked = false
+    /// Goes up each time it lands after dragging.
+    @Published var landed = 0
     init(_ item: PlacedGadget) { self.item = item }
 }
 
@@ -101,6 +103,8 @@ final class WidgetPart: NSObject, PartHost, NSWindowDelegate {
             x = CGFloat(spot.x)
             y = CGFloat(spot.y)
         }
+        Haptic.tap(.line)
+        made.state.landed += 1
         Stage.shared.change { config in
             guard let i = config.parts.widgets.items.firstIndex(where: { $0.id == id }) else { return }
             config.parts.widgets.items[i].x = Double(x)
@@ -138,6 +142,8 @@ struct WidgetView: View {
                 }
                 Button("Widget Settings…") { Stage.shared.openSettings() }
             }
+            .pops(state.landed, 1.025)
+            .arrive(0, rise: 0, from: 0.86)
             .padding(WidgetPart.margin)
     }
 

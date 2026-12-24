@@ -27,6 +27,9 @@ final class ColorsModel: ObservableObject {
     @Published var pouredAt = Date()
     @Published var pour = Pour.liquid
     @Published var changedWallpaper = false
+    /// A notch, Gimbal's pill, or only a camera in the edge.
+    @Published var crown = Crown.webcam
+    private var felt = 0
 
     private(set) var config = Store.load()
     var settings: ScanSettings { config.parts.colors }
@@ -102,6 +105,11 @@ final class ColorsModel: ObservableObject {
         let seen = fixed(patch.tint)
         if live.distance(seen) > 1 { live = seen }
         if state != next { state = next }
+        // You feel it filling up, one tick for every eighth.
+        var eighth = 0
+        if case .holding(let part) = next { eighth = Int(part * 8) }
+        if eighth > felt { Haptic.tap(.tick) }
+        felt = eighth
         guard case .found(let raw) = next else { return }
         if measuring {
             measuring = false
@@ -115,7 +123,7 @@ final class ColorsModel: ObservableObject {
             state = watcher.state
             return
         }
-        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        Haptic.tap(.done)
         tries.append(fixed(raw))
         if settings.threeTimes && tries.count < 3 {
             watcher.again(after: raw)
@@ -167,6 +175,7 @@ final class ColorsModel: ObservableObject {
         withAnimation(nil) { stage = .pouring }
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
+            Haptic.tap(.line)
             withAnimation(Theme.shared.spring) { self.stage = .result }
             if self.settings.copyAtOnce { self.say("#\(self.tint.hex) is copied.") }
         }

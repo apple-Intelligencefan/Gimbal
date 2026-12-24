@@ -242,6 +242,15 @@ struct LookPage: View {
                 }
             }
             SkinSection()
+            GroupTitle("Background")
+            Plate {
+                VStack(alignment: .leading, spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 12)], spacing: 12) {
+                        ForEach(Array(BackdropKind.allCases.enumerated()), id: \.element) { i, kind in behind(kind).arrive(i, rise: 10) }
+                    }
+                    SwitchRow(title: "Let It Move", line: "Only while this window is in front, so it costs nothing the rest of the time.", on: $model.config.look.backdropMoves)
+                }
+            }
             GroupTitle("Glass")
             HStack(alignment: .top, spacing: 16) {
                 Plate {
@@ -261,12 +270,32 @@ struct LookPage: View {
 
     private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
 
+    /// A small window onto every background, moving like the real one.
+    private func behind(_ kind: BackdropKind) -> some View {
+        let chosen = model.config.look.backdrop == kind, shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        return Button {
+            Haptic.tap(.line)
+            withAnimation(Theme.shared.spring) { model.config.look.backdrop = kind }
+        } label: {
+            VStack(spacing: 6) {
+                BackdropView(kind: kind, moves: model.config.look.backdropMoves, small: true).frame(height: 78).clipShape(shape)
+                    .overlay(shape.strokeBorder(chosen ? model.hot : Ink.veil.opacity(0.18), lineWidth: chosen ? 3 : 1))
+                Text(kind.title).font(.system(size: 11.5, weight: .semibold)).foregroundColor(chosen ? Ink.sand : Ink.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).lifts(1.04).accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
     private func swatch(_ theme: ThemeName) -> some View {
         var look = model.config.look
         look.theme = theme
         let colors = Palette(look)
         let chosen = model.config.look.theme == theme
-        return Button { model.config.look.theme = theme } label: {
+        return Button {
+            Haptic.tap()
+            withAnimation(Theme.shared.glide) { model.config.look.theme = theme }
+        } label: {
             VStack(spacing: 6) {
                 Circle()
                     .fill(LinearGradient(
@@ -280,7 +309,7 @@ struct LookPage: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).lifts(1.1)
     }
 }
 

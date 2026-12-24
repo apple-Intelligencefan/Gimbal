@@ -226,6 +226,34 @@ for _ in 0..<8 {
     desk.items.append(PlacedGadget(.moon, .small, x: spot.x, y: spot.y))
 }
 
+// The brightness: a hand on a slider, and the light in the room
+var hand = LightJump()
+expect(!hand.take(0.5, at: 10), "the first brightness says nothing")
+expect(hand.take(0.5625, at: 20), "one press of a key shows")
+var touch = LightJump()
+_ = touch.take(0.5, at: 10)
+let slid = (1...12).map { touch.take(0.5 + Double($0) * 0.02, at: 20 + Double($0) * 0.03) }
+expect(slid.contains(true) && slid.last == true, "a slide on the Touch Bar shows")
+var sunset = LightJump()
+_ = sunset.take(0.8, at: 10)
+expect(!(1...100).contains { sunset.take(0.8 - Double($0) * 0.003, at: 20 + Double($0) * 0.05) }, "the light in the room stays quiet")
+
+// What is at the top of the screen
+var top = Crown.Facts(camera: "FaceTime HD Camera", screen: "Built-in Retina Display")
+expect(Crown.find(top) == .webcam, "a Mac with a camera in its edge")
+top.island = 190
+expect(Crown.find(top) == .island(width: 190, height: 24), "the same Mac with Gimbal's pill")
+top.notch = 200
+top.bar = 37
+expect(Crown.find(top) == .notch(width: 200, height: 37), "a real notch wins from the pill")
+expect(Crown.find(Crown.Facts(island: 190, ownScreen: false, camera: "FaceTime HD Camera", screen: "LG UltraFine")) == .away(name: "FaceTime HD Camera"), "a camera that is not above this screen")
+expect(Crown.find(Crown.Facts(ownScreen: false, ownCamera: false, camera: "Studio Display Camera", screen: "Studio Display")) == .webcam, "a display with its own camera")
+expect(Crown.find(Crown.Facts(ownScreen: false, ownCamera: false)) == .away(name: "The Camera"), "a camera without a name")
+for one in [Crown.webcam, .notch(width: 200, height: 37), .island(width: 190, height: 24), .away(name: "Webcam")] {
+    let mouth = one.mouth(900)
+    expect(mouth.y < 450 && mouth.width >= 0 && (one.rest == nil) == (mouth.width == 0), "the paint has a place to come from")
+}
+
 // Color Scan
 let copper = Tint(hex: "#D98A5B")!
 expect(copper.hex == "D98A5B" && Tint(hex: "12345") == nil && Tint(hex: "GGGGGG") == nil, "reads and writes a color code")
@@ -329,6 +357,23 @@ let spot = WidgetSettings.settled(2000, -40, .small, snap: true, width: 1440, he
 expect(spot.x == 1440 - GadgetSize.small.width - 8 && spot.y == 33, "a widget stays on the screen")
 let grid = WidgetSettings.settled(131, 149, .small, snap: true, width: 1440, height: 900, bar: 25)
 expect(grid.x == 128 && grid.y == 152, "a widget lines up")
+
+// The tutorials
+do {
+    let guides = try Guides.read(guideData)
+    expect(Part.allCases.allSatisfy { part in guides.contains { $0.id == part.rawValue } }, "every app has a tutorial")
+    expect(guides.first?.id == "start" && guides.count == Part.allCases.count + 1, "there is one tutorial for Gimbal itself")
+    expect(guides.allSatisfy { $0.steps.count >= 3 && !$0.tips.isEmpty && !$0.help.isEmpty }, "every tutorial has steps, tips and answers")
+    let every = guides.flatMap { g in g.steps.map { $0.line } + g.tips.map { $0.line } + g.help.map { $0.line } + g.steps.flatMap { $0.scene.compactMap { $0.t } } }
+    expect(every.allSatisfy { !Guides.words($0, Config()).contains("{") }, "a tutorial names your own keys")
+    expect(!every.contains { $0.contains("Ctrl") || $0.contains("taskbar") }, "no words about Windows on a Mac")
+    expect(Guides.words("Press {clip}.", Config()) == "Press \u{21E7}\u{2318}V.", "the shortcut of the clipboard is in its tutorial")
+    expect(guides.allSatisfy { $0.steps.allSatisfy { $0.scene.count > 5 && $0.scene.allSatisfy { ["b", "t", "p"].contains($0.k) } } }, "every step has a moving picture")
+    let glide = try JSONDecoder().decode(Piece.Num.self, from: Data("[[0,10],[0.5,20],[1,0]]".utf8))
+    expect(glide.value(0) == 10 && glide.value(0.25) == 15 && glide.value(0.5) == 20 && glide.value(1) == 0, "the pictures glide")
+} catch {
+    expect(false, "the tutorials can be read: \(error)")
+}
 
 // News and feedback
 expect(News.newest?.version == (try? String(contentsOfFile: "VERSION", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines), "this version has its news")

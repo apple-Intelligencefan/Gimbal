@@ -16,7 +16,7 @@ namespace Gimbal {
             new PartInfo { Id = "widgets", Title = "Desktop Widgets", Glyph = "\uE80A", Line = "Live glass cards on your desktop, wherever you put them." },
             new PartInfo { Id = "windows", Title = "Windows", Glyph = "\uE737", Line = "Put windows into place with a shortcut." },
             new PartInfo { Id = "clipboard", Title = "Clipboard", Glyph = "\uE77F", Line = "Everything you copied, searchable and one shortcut away." },
-            new PartInfo { Id = "wallpapers", Title = "Wallpapers", Glyph = "\uE91B", Line = "80 wallpapers that Gimbal draws itself, sharp on every display." },
+            new PartInfo { Id = "wallpapers", Title = "Wallpapers", Glyph = "\uE91B", Line = "720 wallpapers that Gimbal draws itself, sharp on every display." },
         };
         public static PartInfo Of(string id) => All.First(p => p.Id == id);
     }
@@ -110,6 +110,8 @@ namespace Gimbal {
 
     public sealed class WallSettings {
         public string Style = "dunes", Theme = "ember";
+        /// <summary>Every drawing falls out differently with another number.</summary>
+        public int Number = 1;
         public bool Daily;
         public string LastDay = "";
     }
@@ -131,6 +133,11 @@ namespace Gimbal {
         public int Version = 1;
         public bool Welcomed, Dots = true, Motion = true, StartWithWindows = true, AutoUpdate = true;
         public bool UpdateNotes = true;
+        /// <summary>What is behind Gimbal's own window, and if it moves.</summary>
+        public string Back = "sea";
+        public bool BackMoves = true;
+        /// <summary>The tutorials you opened.</summary>
+        public List<string> SeenGuides = new List<string>();
         /// <summary>The version whose news you saw.</summary>
         public string SeenNews = "";
         public string Theme = "ember", CustomHex = "E5402B";

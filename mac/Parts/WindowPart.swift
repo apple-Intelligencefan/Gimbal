@@ -262,11 +262,11 @@ final class WindowPart: NSObject, PartHost {
 
     func showPreview(_ edge: (place: WindowPlace, screen: NSScreen)?) {
         guard settings.preview, let edge = edge, let unit = edge.place.unit, let first = NSScreen.first else {
-            preview?.orderOut(nil)
-            preview?.contentView = nil
+            preview?.leave()
             preview = nil
             return
         }
+        Haptic.tap(.line)
         let area = WindowPart.rect(unit, WindowPart.area(edge.screen), gap: CGFloat(settings.gap))
         let frame = NSRect(x: area.minX, y: first.frame.maxY - area.maxY, width: area.width, height: area.height)
         if let panel = preview {
@@ -275,7 +275,7 @@ final class WindowPart: NSObject, PartHost {
         }
         let panel = GlassPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1), place: .windows)
         panel.ignoresMouseEvents = true
-        panel.show(PreviewView())
+        panel.show(PreviewView().arrive(0, rise: 0, from: 0.9))
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
         preview = panel
@@ -283,6 +283,7 @@ final class WindowPart: NSObject, PartHost {
 
     func dropped(_ window: AXWindow, on edge: (place: WindowPlace, screen: NSScreen)?, from: CGRect?) {
         showPreview(nil)
+        if edge != nil { Haptic.tap(.done) }
         guard let edge = edge, let unit = edge.place.unit, let now = window.frame else { return }
         if let from = from, !before.contains(where: { $0.window.same(window) }) { before.append((window, from)) }
         glide(window, from: now, to: WindowPart.rect(unit, WindowPart.area(edge.screen), gap: CGFloat(settings.gap)))
@@ -298,13 +299,13 @@ final class WindowPart: NSObject, PartHost {
         guard let window = AXWindow.front(), let now = window.frame, let screen = WindowPart.screen(for: now) else { return }
         let panel = GlassPanel(level: .popUpMenu, takesKeys: true, place: .windows)
         panel.onEscape = { [weak self] in self?.closeGrid() }
-        panel.show(GridView(title: window.title) { [weak self] unit in
+        panel.show(PopIn(above: false) { GridView(title: window.title) { [weak self] unit in
             guard let self = self else { return }
             self.closeGrid()
             guard let unit = unit else { return }
             if !self.before.contains(where: { $0.window.same(window) }) { self.before.append((window, now)) }
             self.glide(window, from: now, to: WindowPart.rect(unit, WindowPart.area(screen), gap: CGFloat(self.settings.gap)))
-        }.padding(24))
+        } }.padding(24))
         let size = NSSize(width: 408, height: 326)
         panel.setFrame(NSRect(
             x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2, width: size.width, height: size.height), display: true)
@@ -314,8 +315,7 @@ final class WindowPart: NSObject, PartHost {
     }
 
     private func closeGrid() {
-        grid?.orderOut(nil)
-        grid?.contentView = nil
+        grid?.leave()
         grid = nil
     }
 
@@ -575,6 +575,12 @@ struct GridView: View {
     let done: ((x: Double, y: Double, w: Double, h: Double)?) -> Void
     private static let columns = 12, rows = 8
 
+    /// The dot under the pointer, as one number.
+    private var under: Int {
+        guard let to = to else { return -1 }
+        return to.0 * 100 + to.1
+    }
+
     private var chosen: (x: ClosedRange<Int>, y: ClosedRange<Int>)? {
         guard let a = from, let b = to else { return nil }
         return (min(a.0, b.0)...max(a.0, b.0), min(a.1, b.1)...max(a.1, b.1))
@@ -613,5 +619,6 @@ struct GridView: View {
         }
         .padding(18)
         .glass(round: 26, strong: true, lift: 14)
+        .ticks(under)
     }
 }

@@ -355,6 +355,18 @@ final class Engine {
         }
     }
 
+    /// For the check of the edges: a finger that is not there, through the same code as a real one.
+    func rehearse(_ path: [Pt], pause: () -> Void) {
+        guard !active else { return }
+        active = true
+        for p in path {
+            frame([Finger(id: 1, x: p.x, y: p.y)])
+            pause()
+        }
+        frame([])
+        active = false
+    }
+
     private func zoneAt(_ p: Pt) -> Zone {
         let s = config.switches
         let edge = config.feel.edge, row = config.feel.row

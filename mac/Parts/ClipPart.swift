@@ -83,15 +83,16 @@ final class ClipPart: NSObject, PartHost {
         keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in self?.key(event) == true ? nil : event }
     }
 
-    func close() {
+    func close() { close(soft: true) }
+
+    private func close(soft: Bool) {
         guard let old = panel else { return }
         if let outside = outside { NSEvent.removeMonitor(outside) }
         if let keys = keys { NSEvent.removeMonitor(keys) }
         outside = nil
         keys = nil
         panel = nil
-        old.orderOut(nil)
-        old.contentView = nil
+        old.leave(soft: soft)
     }
 
     static func list(_ items: [Clip], _ search: String, _ kind: Clip.Kind?) -> [Clip] {
@@ -129,7 +130,9 @@ final class ClipPart: NSObject, PartHost {
 
     func use(_ clip: Clip, plain: Bool = false) {
         ClipStore.shared.copy(clip, plain: plain)
-        close()
+        Haptic.tap(.done)
+        // Gone at once, because the app below has to get the keyboard back.
+        close(soft: false)
         guard settings.pasteAtOnce else {
             Stage.shared.sign("doc.on.doc", "Copied", clip.secret ? "" : String(clip.title.prefix(40)))
             return
@@ -196,14 +199,17 @@ struct ClipView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, clip in
-                        row(clip, i).id(clip.id)
+                        row(clip, i).arrive(i < 10 ? i : -1, rise: 10).id(clip.id)
                             .onTapGesture(count: 2) { part.use(clip) }
                             .simultaneousGesture(TapGesture().onEnded { model.chosen = i })
                     }
                 }
                 .padding(8)
             }
-            .onChange(of: model.chosen) { at in if list.indices.contains(at) { reader.scrollTo(list[at].id) } }
+            .onChange(of: model.chosen) { at in
+                Haptic.tap()
+                if list.indices.contains(at) { withAnimation(theme.quick) { reader.scrollTo(list[at].id) } }
+            }
         }
         .overlay { if list.isEmpty { Text(store.items.isEmpty ? "What You Copy Shows Up Here" : "Nothing Found").quiet(13) } }
     }
@@ -223,6 +229,7 @@ struct ClipView: View {
         }
         .padding(.horizontal, 10).frame(height: 40)
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(on ? theme.hot : Color.clear))
+        .animation(theme.quick, value: on)
         .contentShape(Rectangle())
         .contextMenu {
             Button("Paste") { part.use(clip) }

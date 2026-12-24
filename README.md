@@ -50,21 +50,25 @@ Windows asks this because Gimbal has no paid certificate. Only say yes to a file
 
 ## The Apps
 
-| App | What it does | Mac | Windows |
-|---|---|---|---|
-| **Trackpad** | Hold one key: the edges become sliders for volume, brightness and more, the top becomes buttons, and you can draw shapes that do something | ✓ | ✓ |
-| **Dock** | A glass Dock with live widgets beside your apps | ✓ | ✓ |
-| **Notch** | A pill at the top of the screen with music, a timer, files and more | ✓ | ✓ |
-| **Desktop Widgets** | Live glass cards wherever you put them, also for how much Claude you used | ✓ | ✓ |
-| **Windows** | Puts windows into place with a shortcut | ✓ | ✓ |
-| **Clipboard** | Everything you copied, searchable | ✓ | ✓ |
-| **Wallpapers** | Drawn by Gimbal itself, sharp on every screen | ✓ | ✓ |
-| **Menu Bar** | Small live figures in the menu bar | ✓ | |
-| **Files** | A fast file browser with two panes and a command list | ✓ | |
-| **Color Scan** | Hold something up to the camera: its color flows over your screen, and the code is copied | ✓ | |
-| **Cargo** | Says what every file on your Mac is for, cleans up fast, and packs what Claude made for a new Mac | ✓ | |
+| App | What it does | Mac | Windows | Tutorial |
+|---|---|---|---|---|
+| **Trackpad** | Hold one key: the edges become sliders for volume, brightness and more, the top becomes buttons, and you can draw shapes that do something | ✓ | ✓ | [How it works](docs/tutorials/trackpad.md) |
+| **Dock** | A glass Dock with live widgets beside your apps | ✓ | ✓ | [How it works](docs/tutorials/dock.md) |
+| **Notch** | A pill at the top of the screen with music, a timer, files and more | ✓ | ✓ | [How it works](docs/tutorials/notch.md) |
+| **Desktop Widgets** | Live glass cards wherever you put them, also for how much Claude you used | ✓ | ✓ | [How it works](docs/tutorials/desktop-widgets.md) |
+| **Windows** | Puts windows into place with a shortcut | ✓ | ✓ | [How it works](docs/tutorials/windows.md) |
+| **Clipboard** | Everything you copied, searchable | ✓ | ✓ | [How it works](docs/tutorials/clipboard.md) |
+| **Wallpapers** | 720 of them, drawn by Gimbal itself, sharp on every screen | ✓ | ✓ | [How it works](docs/tutorials/wallpapers.md) |
+| **Menu Bar** | Small live figures in the menu bar | ✓ | | [How it works](docs/tutorials/menu-bar.md) |
+| **Files** | A fast file browser with two panes and a command list | ✓ | | [How it works](docs/tutorials/files.md) |
+| **Color Scan** | Hold something up to the camera: its color flows over your screen, and the code is copied | ✓ | | [How it works](docs/tutorials/color-scan.md) |
+| **Cargo** | Says what every file on your Mac is for, cleans up fast, and packs what Claude made for a new Mac | ✓ | | [How it works](docs/tutorials/cargo.md) |
 
 Every app has its own tab with its own settings, and its own switch.
+
+**New to it?** [The tutorials](docs/tutorials/README.md) show every app one step at a time, with moving pictures. They are in Gimbal too.
+
+<p align="center"><a href="docs/tutorials/README.md"><img src="docs/tutorials/trackpad-3.webp" width="405" alt="Slide along an edge of the trackpad"> <img src="docs/tutorials/windows-1.webp" width="405" alt="Put a window on half of the screen"></a></p>
 
 ### Draw To Open
 
@@ -72,9 +76,15 @@ Hold the key, draw a letter in the middle of the pad, and let go. A C opens Clau
 
 <p align="center"><img src="docs/draw.jpg" width="820" alt="The ready-made drawings, with every letter of the alphabet"></p>
 
+### Wallpapers
+
+Cities, forests, galaxies, agates, neon grids: 30 drawings in 24 colors, made for the exact size of your screen. Press Draw New Ones and the next set is there.
+
+<p align="center"><img src="docs/wallpapers.jpg" width="820" alt="Some of the wallpapers that Gimbal draws"></p>
+
 ### Color Scan
 
-Hold a sweater, a book or a leaf in front of the camera of your Mac. The screen lights it up, and then turns into exactly that color, with the code ready to paste.
+Hold a sweater, a book or a leaf in front of the camera of your Mac. The screen lights it up, and then turns into exactly that color, with the code ready to paste. Gimbal knows if your Mac has a notch, or only a camera in the edge, and the color flows out of exactly that spot.
 
 <p align="center"><img src="docs/color-hold.jpg" width="405" alt="Color Scan looking at something red"> <img src="docs/color-result.jpg" width="405" alt="The whole screen in the scanned color, with its code"></p>
 

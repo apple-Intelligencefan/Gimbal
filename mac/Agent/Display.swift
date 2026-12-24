@@ -215,9 +215,11 @@ final class Display {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // A test on somebody's Mac draws everything, but nobody has to look at it.
+        let start = NSRect(x: 0, y: 0, width: 300, height: 100), style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+        let panel: NSPanel = PadCheck.asked
+            ? GhostPanel(contentRect: start, styleMask: style, backing: .buffered, defer: false)
+            : NSPanel(contentRect: start, styleMask: style, backing: .buffered, defer: false)
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear

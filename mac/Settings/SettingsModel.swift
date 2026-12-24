@@ -75,6 +75,9 @@ final class SettingsModel: ObservableObject {
     @Published var update = UpdateState.load()
     /// There is a new version whose changes you have not seen yet.
     @Published var unseen = false
+    /// The app whose tutorial is open in its own tab.
+    @Published var showing: Part?
+    @Published private(set) var guidesSeen: Set<String> = []
     @Published var canUndo = false
     @Published var message: String?
 
@@ -96,6 +99,7 @@ final class SettingsModel: ObservableObject {
         Theme.shared.adopt(config)
         if demo { return }
         unseen = News.unseen(welcomed: config.welcomed)
+        guidesSeen = Guides.seen()
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: GB.configChanged, object: nil, queue: .main) { [weak self] note in
             if note.object as? String == String(getpid()) { return }
@@ -184,7 +188,11 @@ final class SettingsModel: ObservableObject {
 
     func add(_ part: Part, open: Bool) {
         config.add(part)
-        if open { place = .part(part) }
+        // The first time you add an app, it shows how it works.
+        if open {
+            place = .part(part)
+            if !guidesSeen.contains(part.rawValue) { showing = part }
+        }
     }
 
     func remove(_ part: Part) {
@@ -213,6 +221,11 @@ final class SettingsModel: ObservableObject {
     func openColors() {
         let app = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Gimbal Colors.app")
         NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
+    func sawGuide(_ id: String) {
+        guard guidesSeen.insert(id).inserted, !demo else { return }
+        Guides.save(guidesSeen)
     }
 
     func sawNews() {

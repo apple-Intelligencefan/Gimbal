@@ -27,6 +27,7 @@
     <!-- Where updates come from, owner/name on GitHub. Empty means this copy never looks. -->
     <AssemblyMetadata Include="Repo" Value="$(GimbalRepo)" />
     <EmbeddedResource Include="art/icon.png" LogicalName="icon.png" />
+    <EmbeddedResource Include="art/guides.json" LogicalName="guides.json" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" ExcludeAssets="runtime" />
     <Reference Include="PresentationCore" />

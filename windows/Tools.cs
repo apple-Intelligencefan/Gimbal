@@ -286,7 +286,10 @@ namespace Gimbal {
             DockPanel.SetDock(find, System.Windows.Controls.Dock.Top);
             DockPanel.SetDock(foot, System.Windows.Controls.Dock.Bottom);
             p.Children.Add(find); p.Children.Add(foot); p.Children.Add(scroll);
-            Content = new Border { Padding = new Thickness(20), Child = Glass.Lift(new Glass(p, 24, 16, 0.97)) };
+            var body = Glass.Lift(new Glass(p, 24, 16, 0.97));
+            Content = new Border { Padding = new Thickness(20), Child = body };
+            Look.Appear(body, 18);
+            Look.Pop(body);
             PreviewKeyDown += Key;
             Deactivated += (s, e) => { if (!leaving) { leaving = true; Close(); } };
             Closing += (s, e) => leaving = true;
@@ -307,9 +310,13 @@ namespace Gimbal {
                 if (c.Text != null) { var one = string.Join(" ", c.Text.Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)); what = Look.Text(one.Length > 200 ? one.Substring(0, 200) : one, 13); } else what = new Image { Source = c.Small(), Height = 54, HorizontalAlignment = HorizontalAlignment.Left };
                 var row = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 8, 11, 8), Background = i == at ? Look.B(Look.Hot, 0.24) : Brushes.Transparent, Cursor = Cursors.Hand, Child = Look.Ends(what, Look.Line(6, c.Pin ? Look.Glyph("\uE718", 11) : null, Look.Text(c.From, 10.5, false, Look.Muted))) };
                 row.MouseLeftButtonUp += (s, e) => { at = n; Use(); };
+                if (fresh && i < 10) Look.Appear(row, 12, 0.05 + i * 0.025);
                 list.Children.Add(row);
             }
+            fresh = false;
         }
+        /// <summary>Only the first time the rows come in one by one.</summary>
+        bool fresh = true;
 
         void Use() {
             if (at >= shown.Count) return;
@@ -349,12 +356,12 @@ namespace Gimbal {
             if (w.LastDay == today) return;
             w.LastDay = today;
             var n = (DateTime.Today - new DateTime(2026, 1, 1)).Days;
-            Set(Walls.Styles[Math.Abs(n) % Walls.Styles.Length].id, Walls.Colors[Math.Abs(n * 3) % Walls.Colors.Length].id);
+            Set(Walls.Styles[Math.Abs(n * 7) % Walls.Styles.Length].id, Walls.Colors[Math.Abs(n * 5) % Walls.Colors.Length].Id);
         }
 
-        public static void Set(string style, string theme) {
+        public static void Set(string style, string theme, int number = 1) {
             var w = Store.Now.Wall;
-            w.Style = style; w.Theme = theme;
+            w.Style = style; w.Theme = theme; w.Number = number;
             Store.Save(false);
             var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             try {
@@ -362,116 +369,99 @@ namespace Gimbal {
                 // A new name each time, or Windows keeps showing the old picture.
                 foreach (var old in Directory.GetFiles(Store.Folder, "wallpaper-*.png")) try { File.Delete(old); } catch { }
                 var file = Path.Combine(Store.Folder, "wallpaper-" + DateTime.Now.Ticks + ".png");
-                using (var f = File.Create(file)) { var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(Walls.Paint(style, theme, Math.Max(800, b.Width), Math.Max(600, b.Height)))); p.Save(f); }
-                if (!Native.SystemParametersInfo(0x14, 0, file, 3)) Log.Say("Windows did not take the wallpaper.");
+                int wide = Math.Max(800, b.Width), high = Math.Max(600, b.Height);
+                var t = new System.Threading.Thread(() => {
+                    try {
+                        using (var f = File.Create(file)) { var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(Walls.Paint(style, theme, wide, high, number))); p.Save(f); }
+                        if (!Native.SystemParametersInfo(0x14, 0, file, 3)) Log.Say("Windows did not take the wallpaper.");
+                    } catch (Exception e) { Log.Say("Wallpaper: " + e.Message); }
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }) { IsBackground = true, Name = "Wallpaper" };
+                t.SetApartmentState(System.Threading.ApartmentState.STA);
+                t.Start();
             } catch (Exception e) { Log.Say("Wallpaper: " + e.Message); }
         }
     }
 
-    /// <summary>Ten ways to paint in eight colors.</summary>
+    /// <summary>Thirty drawings in twenty-four colors, and every drawing can fall out in endless ways.</summary>
     static class Walls {
-        public static readonly (string id, string title)[] Styles = { ("dunes", "Dunes"), ("peaks", "Peaks"), ("waves", "Waves"), ("orbits", "Orbits"), ("dots", "Dot Field"), ("rings", "Rings"), ("aurora", "Aurora"), ("stripes", "Stripes"), ("planet", "Planet"), ("rocket", "Launch") };
-        public static readonly (string id, string title, string dark, string mid, string bright)[] Colors = {
-            ("ember", "Ember", "140A08", "7E2A1E", "E5402B"), ("copper", "Copper", "130C08", "6E4028", "D98A5B"), ("dusk", "Dusk", "120B1A", "6B2E5C", "E8776B"), ("polar", "Polar", "070C16", "24437E", "7CC4F2"),
-            ("moss", "Moss", "0A0F08", "39592A", "BFE070"), ("violet", "Violet", "0E0A18", "4B3590", "B79BF5"), ("graphite", "Graphite", "0B0A0A", "3C3835", "C9C2BA"), ("sand", "Sand", "1A1310", "8D6A50", "F0CDA6"),
+        public sealed class Palette {
+            public readonly string Id, Title, Top, Mid, Glow, Near, Accent;
+            public readonly bool Dark;
+            public Palette(string title, bool dark, string top, string mid, string glow, string near, string accent) { Id = title.ToLowerInvariant().Replace(" ", ""); Title = title; Dark = dark; Top = top; Mid = mid; Glow = glow; Near = near; Accent = accent; }
+        }
+        public static readonly (string id, string title)[] Styles = Sketch.Motifs.Select(m => (m.ToLowerInvariant().Replace(" ", ""), m)).ToArray();
+        public static readonly Palette[] Colors = {
+            new Palette("Ember", true, "120908", "4A1812", "E5402B", "0A0504", "F0A06A"),
+            new Palette("Copper", true, "15100D", "4E2C1C", "D98A5B", "0C0705", "F6D3B0"),
+            new Palette("Red Planet", true, "1C0906", "6E2614", "E98B52", "140503", "FFD9A8"),
+            new Palette("Polar", true, "04070F", "0F2747", "4F9AD6", "02040A", "BFE6FF"),
+            new Palette("Violet", true, "0E081E", "3C2068", "D67BB4", "080412", "FBD0E6"),
+            new Palette("Lime", true, "060D08", "153421", "86BF62", "030704", "E4F7B8"),
+            new Palette("Midnight", true, "050713", "131B40", "5B6FCB", "03040B", "D3DAFF"),
+            new Palette("Graphite", true, "0A0A0B", "26272B", "8D9096", "050506", "F2F2F2"),
+            new Palette("Dawn", false, "F1CDB4", "F4AE84", "FFF0D6", "8E4630", "E5402B"),
+            new Palette("Sand", false, "EBD9C1", "DDB78B", "FFF4E0", "85593A", "D98A5B"),
+            new Palette("Frost", false, "C9DEEC", "A3C6DD", "FFFFFF", "476E8C", "5FA9DB"),
+            new Palette("Blossom", false, "F1D3DE", "E5A9C1", "FFF1F5", "824660", "D67BB4"),
+            new Palette("Meadow", false, "DDEACA", "B1CD8E", "FCFFF0", "4B6A35", "86BF62"),
+            new Palette("Lagoon", false, "C5E6E6", "7FC4C6", "F8FFFF", "28646A", "3FA8AC"),
+            new Palette("Haze", false, "DEDEE3", "B9BBC4", "FFFFFF", "5F626C", "8D9096"),
+            new Palette("Abyss", true, "04100F", "0C3A3C", "3FB8AF", "020807", "C9FFF2"),
+            new Palette("Rose Gold", true, "150C0D", "53282F", "E39A8C", "0B0506", "FFE1D2"),
+            new Palette("Neon", true, "0B0620", "3A1470", "FF4FA3", "060312", "5DE8FF"),
+            new Palette("Gold", true, "100C05", "453414", "E9B44C", "080602", "FFEFC2"),
+            new Palette("Crimson", true, "12050A", "5A0F26", "F0325A", "090206", "FFC2B8"),
+            new Palette("Mint", false, "CDEBDD", "93D2B7", "F5FFF9", "2F6B55", "2FA57C"),
+            new Palette("Peach", false, "FBDCCB", "F6B596", "FFF6EC", "96503A", "F0705A"),
+            new Palette("Lilac", false, "DCD3F0", "B7A5E0", "FAF6FF", "56427F", "8E6AD8"),
+            new Palette("Sunlight", false, "F8E8BC", "F0CE76", "FFFDF0", "8A6420", "E89A1E"),
         };
+        /// <summary>What earlier versions called them.</summary>
+        static readonly Dictionary<string, string> before = new Dictionary<string, string> { ["peaks"] = "ridges", ["waves"] = "silk", ["orbits"] = "ringed", ["dots"] = "dotmatrix", ["rings"] = "agate", ["stripes"] = "glass", ["planet"] = "orbit", ["rocket"] = "launch", ["dusk"] = "violet", ["moss"] = "lime" };
+        public static string Known(string id) => id != null && before.TryGetValue(id, out var now) ? now : id;
 
-        public static BitmapSource Paint(string style, string theme, int w, int h) {
-            var c = Colors.FirstOrDefault(x => x.id == theme);
-            if (c.id == null) c = Colors[0];
-            Color dark = Look.Hex(c.dark), mid = Look.Hex(c.mid), bright = Look.Hex(c.bright);
-            Color At(double t) => t < 0.5 ? Look.Mix(dark, mid, t * 2) : Look.Mix(mid, bright, t * 2 - 1);
-            var r = new Random(style.Sum(x => x) * 31 + theme.Sum(x => x));
+        // ---- Small pictures, drawn one after another on a thread of their own, so the window never waits for them.
+        static readonly Dictionary<string, BitmapSource> small = new Dictionary<string, BitmapSource>();
+        static readonly Queue<(string key, string style, string theme, int number, Action<BitmapSource> done)> line = new Queue<(string, string, string, int, Action<BitmapSource>)>();
+        static bool busy;
+        public static void Forget() { lock (line) line.Clear(); }
+        public static void Preview(string style, string theme, int number, Action<BitmapSource> done) {
+            var key = style + "-" + theme + "-" + number;
+            BitmapSource known;
+            lock (small) small.TryGetValue(key, out known);
+            if (known != null) { done(known); return; }
+            lock (line) {
+                line.Enqueue((key, style, theme, number, done));
+                if (busy) return;
+                busy = true;
+            }
+            var ui = Dispatcher.CurrentDispatcher;
+            var t = new System.Threading.Thread(() => {
+                while (true) {
+                    (string key, string style, string theme, int number, Action<BitmapSource> done) one;
+                    lock (line) { if (line.Count == 0) { busy = false; break; } one = line.Dequeue(); }
+                    try {
+                        var made = Paint(one.style, one.theme, 384, 216, one.number);
+                        lock (small) { if (small.Count > 240) small.Clear(); small[one.key] = made; }
+                        ui.BeginInvoke(new Action(() => one.done(made)));
+                    } catch (Exception e) { Log.Say("Wallpaper preview: " + e.Message); }
+                }
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "Wallpapers" };
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.Start();
+        }
+
+        public static BitmapSource Paint(string style, string theme, int w, int h, int number = 1) {
+            style = Known(style); theme = Known(theme);
+            var s = Math.Max(0, Array.FindIndex(Styles, x => x.id == style));
+            var c = Math.Max(0, Array.FindIndex(Colors, x => x.Id == theme));
             var v = new DrawingVisual();
             using (var d = v.RenderOpen()) {
-                var sky = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
-                sky.GradientStops.Add(new GradientStop(dark, 0));
-                sky.GradientStops.Add(new GradientStop(At(0.16), 0.45));
-                sky.GradientStops.Add(new GradientStop(At(style == "dunes" || style == "peaks" ? 0.72 : 0.3), 1));
-                d.DrawRectangle(sky, null, new Rect(0, 0, w, h));
-                double u = h / 1000.0;
-                void Stars(int n, double low) { for (var i = 0; i < n; i++) { var s = (0.5 + r.NextDouble() * 1.3) * u; d.DrawEllipse(Look.B(Look.Sand, 0.15 + r.NextDouble() * 0.6), null, new Point(r.NextDouble() * w, r.NextDouble() * h * low), s, s); } }
-                // A soft line of hills. More roughness makes it a mountain.
-                void Hill(double y, double high, double rough, Color k) {
-                    double a = r.NextDouble() * 9, b = r.NextDouble() * 9, e = r.NextDouble() * 9;
-                    var g = new StreamGeometry();
-                    using (var x = g.Open()) {
-                        x.BeginFigure(new Point(0, h), true, true);
-                        for (var i = 0; i <= 240; i++) {
-                            double p = i / 240.0 * w / h;
-                            var n = Math.Sin(p * 2.1 + a) * 0.6 + Math.Sin(p * 4.7 + b) * 0.28 + rough * (Math.Abs(Math.Sin(p * 6.3 + e)) * 0.7 + Math.Abs(Math.Sin(p * 15.1 + a)) * 0.26 + Math.Abs(Math.Sin(p * 37 + b)) * 0.1);
-                            x.LineTo(new Point(i / 240.0 * w, (y - n * high) * h), true, false);
-                        }
-                        x.LineTo(new Point(w, h), true, false);
-                    }
-                    d.DrawGeometry(Look.B(k), null, g);
-                }
-                switch (style) {
-                    case "dunes": case "peaks":
-                        Stars(190, 0.6);
-                        d.DrawEllipse(Look.B(Look.Sand, 0.9), null, new Point(w * 0.7, h * 0.36), 34 * u, 34 * u);
-                        for (var i = 0; i < 6; i++) Hill(0.52 + i * 0.085, style == "peaks" ? 0.13 : 0.06, style == "peaks" ? 1 : 0, At(0.72 - i * 0.135));
-                        break;
-                    case "waves":
-                        for (var i = 0; i < 46; i++) {
-                            var g = new StreamGeometry();
-                            using (var x = g.Open()) for (var k = 0; k <= 200; k++) {
-                                double p = k / 200.0, y = 0.18 + i * 0.0155 + 0.1 * Math.Sin(p * 5 + i * 0.09) * Math.Sin(p * Math.PI) + 0.03 * Math.Sin(p * 13 - i * 0.14);
-                                if (k == 0) x.BeginFigure(new Point(0, y * h), false, false); else x.LineTo(new Point(p * w, y * h), true, true);
-                            }
-                            d.DrawGeometry(null, new Pen(Look.B(At(0.25 + 0.75 * Math.Sin(i / 45.0 * Math.PI)), 0.75), 2.2 * u), g);
-                        }
-                        break;
-                    case "orbits": case "rings":
-                        Stars(120, 1);
-                        var o = new Point(w * 0.62, h * 0.54);
-                        for (var i = 1; i <= 13; i++) {
-                            double q = i * 58 * u, flat = style == "orbits" ? 0.42 : 1;
-                            var n = Math.Max(24, i * 22);
-                            for (var k = 0; k < n; k++) { var a = k * 2 * Math.PI / n + i; var on = (k + i * 7) % n < n * (0.2 + 0.5 * ((i * 37 % 10) / 10.0)); d.DrawEllipse(on ? Look.B(At(1 - i / 17.0)) : Look.B(Look.Dot, 0.5), null, new Point(o.X + q * Math.Cos(a), o.Y + q * flat * Math.Sin(a)), (on ? 3.4 : 1.9) * u, (on ? 3.4 : 1.9) * u); }
-                        }
-                        d.DrawEllipse(Look.B(Look.Sand), null, o, 20 * u, 20 * u);
-                        break;
-                    case "dots":
-                        for (double y = 20 * u; y < h; y += 26 * u) for (double x = 20 * u; x < w; x += 26 * u) {
-                            double p = x / h, q = y / h, s = 0.5 + 0.5 * Math.Sin(p * 4.4 + Math.Sin(q * 5.2) * 1.4 + q * 2);
-                            d.DrawEllipse(Look.B(At(0.25 + 0.75 * s), 0.3 + 0.7 * s), null, new Point(x, y), (1.6 + 7.5 * s * s) * u, (1.6 + 7.5 * s * s) * u);
-                        }
-                        break;
-                    case "aurora":
-                        Stars(230, 0.8);
-                        for (var i = 0; i < 230; i++) {
-                            double p = i / 229.0, top = h * (0.2 + 0.09 * Math.Sin(p * 7) + 0.05 * Math.Sin(p * 19)), low = h * (0.62 + 0.09 * Math.Sin(p * 5 + 1));
-                            var b = new LinearGradientBrush(Color.FromArgb(0, bright.R, bright.G, bright.B), Color.FromArgb((byte)(120 + 80 * Math.Sin(p * 33)), bright.R, bright.G, bright.B), 90);
-                            b.GradientStops.Add(new GradientStop(Color.FromArgb(0, mid.R, mid.G, mid.B), 1));
-                            b.GradientStops[1].Offset = 0.7;
-                            d.DrawRectangle(b, null, new Rect(p * w, top, w / 180.0, low - top));
-                        }
-                        Hill(0.86, 0.05, 0.6, dark);
-                        break;
-                    case "stripes":
-                        d.PushTransform(new RotateTransform(-28, w / 2.0, h / 2.0));
-                        for (var i = -12; i < 34; i++) d.DrawRoundedRectangle(Look.B(At(0.1 + 0.9 * ((i * 53 % 17 + 17) % 17) / 17.0), 0.85), null, new Rect(-w * 0.3 + r.NextDouble() * w * 0.5, i * 46 * u, w * (0.5 + r.NextDouble() * 0.7), 32 * u), 16 * u, 16 * u);
-                        d.Pop();
-                        break;
-                    case "planet":
-                        Stars(260, 1);
-                        var z = new Point(w * 0.5, h * 1.34);
-                        var ball = new RadialGradientBrush { GradientOrigin = new Point(0.5, 0.05), Center = new Point(0.5, 0.35) };
-                        ball.GradientStops.Add(new GradientStop(bright, 0));
-                        ball.GradientStops.Add(new GradientStop(mid, 0.4));
-                        ball.GradientStops.Add(new GradientStop(dark, 1));
-                        for (var i = 5; i > 0; i--) d.DrawEllipse(Look.B(bright, 0.05), null, z, h * 0.8 + i * 16 * u, h * 0.8 + i * 16 * u);
-                        d.DrawEllipse(ball, null, z, h * 0.8, h * 0.8);
-                        break;
-                    default:
-                        // A long exposure of a rocket: one bright arc of dots.
-                        Stars(220, 0.75);
-                        for (var i = 0; i < 170; i++) { double p = i / 169.0, x = w * (0.16 + 0.62 * p), y = h * (0.84 - 0.68 * Math.Sin(p * Math.PI / 2)); d.DrawEllipse(Look.B(At(0.45 + 0.55 * p), 0.4 + 0.6 * p), null, new Point(x, y), (2 + 6 * p * p) * u, (2 + 6 * p * p) * u); }
-                        d.DrawEllipse(Look.B(Look.Sand), null, new Point(w * 0.78, h * 0.16), 10 * u, 10 * u);
-                        Hill(0.86, 0.02, 0.25, dark);
-                        break;
-                }
+                d.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
+                new Sketch(d, Colors[c], s, c, number, w, h).Draw(Styles[s].title);
+                d.Pop();
             }
             var t = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             t.Render(v);

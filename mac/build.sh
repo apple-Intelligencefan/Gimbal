@@ -252,7 +252,7 @@ work() {
   compile "Gimbal Colors" GimbalColors Shared/*.swift Look/*.swift Colors/*.swift & jobs+=("$!:GimbalColors")
   compile "Cargo Door" CargoDoor CargoDoor/main.swift & jobs+=("$!:CargoDoor")
   xcrun swiftc -O -swift-version 5 -target "$TARGET" "${cache[@]}" -module-name GimbalChecks \
-    Shared/*.swift Agent/Actions.swift Agent/Media.swift Settings/Templates.swift Files/{FileItem,Walker,FileJobs,NamePlan,GitMarks}.swift \
+    Shared/*.swift Agent/Actions.swift Agent/Media.swift Settings/{Templates,Guides,GuideData}.swift Files/{FileItem,Walker,FileJobs,NamePlan,GitMarks}.swift \
     Cargo/{Atlas,Sweep,Crate,CargoStore,Scan}.swift tests/main.swift \
     -o "$OUT/checks" >"$OUT/GimbalChecks.log" 2>&1 & jobs+=("$!:GimbalChecks")
   for one in "${jobs[@]}"; do
@@ -270,6 +270,8 @@ work() {
 
   echo "== Checking that the pad moves with your finger"
   "$OUT/Gimbal" --check-pad || echo "  The pad did not keep up. On a sleeping screen that is normal."
+  # Once more when it fails: somebody may be turning the volume right now. GitHub's computers have no screen and no speaker.
+  "$OUT/Gimbal" --check-edges || { sleep 2; "$OUT/Gimbal" --check-edges; } || [ -n "${CI:-}" ] || { echo "An edge of the trackpad turns the wrong thing."; exit 1; }
 
   if [ -n "$NUMBER$PUBLIC" ] && [ -e tools/pictures ]; then
     echo "== Drawing pictures of every screen"
