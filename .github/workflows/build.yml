@@ -1,0 +1,108 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: What to build
+        type: choice
+        options: [both, mac, windows]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: inputs.only != 'windows'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests that run anywhere
+        working-directory: mac
+        run: |
+          bash tests/update.test.sh
+          bash tests/made.test.sh
+          node tests/recognizer.test.js
+      - name: Build, check and pack
+        working-directory: mac
+        env:
+          REPO: ${{ github.repository }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          NOTES="$(head -n 1 <<< "$NOTES")" ./build.sh --public "$REPO"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: mac/dist/*
+          if-no-files-found: error
+
+  windows:
+    if: inputs.only != 'mac'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: windows
+        shell: pwsh
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          dotnet build -c Release -p:GimbalRepo="$env:REPO"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Checks, pictures, and a real install
+        working-directory: windows
+        shell: pwsh
+        run: ./try.ps1
+      - name: Pack
+        working-directory: windows
+        shell: pwsh
+        env:
+          NOTES: ${{ github.event.head_commit.message }}
+        run: ./pack.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-pictures
+          path: windows/pictures/*
+          if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: out
+      - name: Publish both installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The tag and both programs have to agree on the version.
+          version="${TAG#v}"
+          test "$(cat mac/VERSION)" = "$version"
+          grep -qx "version=$version" out/update-mac.txt
+          grep -q "^version=$version" out/update-windows.txt
+          ls -la out
+          gh release create "$TAG" out/* --verify-tag --title "Gimbal $version" --notes-file NEWS.md

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.gimbal.cargo</string>
+  <key>CFBundleName</key><string>Gimbal Cargo</string>
+  <key>CFBundleDisplayName</key><string>Gimbal Cargo</string>
+  <key>CFBundleExecutable</key><string>Gimbal Cargo</string>
+  <key>CFBundleIconFile</key><string>Gimbal</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticTermination</key><false/>
+  <key>NSSupportsSuddenTermination</key><false/>
+  <key>NSDesktopFolderUsageDescription</key><string>To show what is on your desktop, and to pack it when you ask.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>To show what is in Documents, and to pack it when you ask.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>To show what is in Downloads, and to clean it up when you ask.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>To put your pack on this disk.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>To put your pack on this network disk.</string>
+</dict></plist>

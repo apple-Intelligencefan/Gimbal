@@ -1,0 +1,300 @@
+import AppKit
+import SwiftUI
+
+/// What the window shows: the launcher, the tab of one app, or something for all of them.
+enum Place: Hashable {
+    case apps, part(Part), look, test, about
+}
+
+/// Soft lights behind the glass, so there is something for it to bend.
+struct Backdrop: View {
+    @EnvironmentObject var model: SettingsModel
+
+    var body: some View {
+        GeometryReader { box in
+            let w = box.size.width, h = box.size.height
+            ZStack {
+                Ink.back
+                blob(model.hot, 0.30, w * 0.62).position(x: w * 0.92, y: h * 0.06)
+                blob(model.warm, 0.20, w * 0.7).position(x: w * 0.18, y: h * 1.02)
+                DotField(color: model.hot, gap: 22).opacity(0.22)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private func blob(_ color: Color, _ strength: Double, _ size: CGFloat) -> some View {
+        Circle().fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: .center, startRadius: 0, endRadius: size / 2))
+            .frame(width: size, height: size)
+    }
+}
+
+/// The picture of an app inside Gimbal: a drop of glass in the color of your theme.
+struct PartIcon: View {
+    @EnvironmentObject var model: SettingsModel
+    let part: Part
+    var size: CGFloat = 54
+    var lit = true
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+        ZStack {
+            shape.fill(LinearGradient(
+                colors: lit ? [model.hot, model.warm.opacity(0.75)] : [Color.white.opacity(0.14), Color.white.opacity(0.05)],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().fill(Color.white.opacity(lit ? 0.22 : 0.08)).frame(width: size * 1.1, height: size * 0.8)
+                .offset(x: -size * 0.15, y: -size * 0.45).blur(radius: size * 0.06)
+            Image(systemName: part.symbol).font(.system(size: size * 0.42, weight: .bold)).foregroundColor(lit ? Ink.back : Ink.sand)
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(LinearGradient(
+            colors: [Color.white.opacity(0.65), Color.white.opacity(0.05), Color.white.opacity(0.25)],
+            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: max(0.8, size * 0.02)))
+        .accessibilityHidden(true)
+    }
+}
+
+/// The first page: every app of Gimbal as a card. Add one and it gets its own tab.
+struct LauncherPage: View {
+    @EnvironmentObject var model: SettingsModel
+    @ObservedObject private var theme = Theme.shared
+    private let columns = [GridItem(.adaptive(minimum: 236), spacing: 16)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .top) {
+                PageTitle(title: "Apps", line: "Add what you like. Every app gets its own tab, and uses nothing until you add it.")
+                Spacer()
+                let missing = Part.allCases.filter { !model.config.parts.added.contains($0) }
+                if !missing.isEmpty {
+                    Button("Add All") { missing.forEach { model.add($0, open: false) } }.buttonStyle(SoftButton(color: model.hot))
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(Part.allCases) { part in LauncherCard(part: part) }
+            }
+        }
+        .animation(theme.spring, value: model.config.parts.added)
+    }
+}
+
+struct LauncherCard: View {
+    @EnvironmentObject var model: SettingsModel
+    @ObservedObject private var theme = Theme.shared
+    @State private var over = false
+    let part: Part
+
+    private var added: Bool { model.config.parts.added.contains(part) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                PartIcon(part: part, lit: added)
+                Spacer()
+                if added {
+                    Toggle(part.title, isOn: model.isOn(part)).labelsHidden().toggleStyle(.switch).tint(model.hot)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(part.title).font(.system(size: 17, weight: .bold)).foregroundColor(Ink.sand)
+                Text(part.line).font(.system(size: 12)).foregroundColor(Ink.muted)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(height: 46, alignment: .topLeading)
+            }
+            HStack {
+                if added {
+                    Button("Open") { model.place = .part(part) }.buttonStyle(SoftButton(color: model.hot))
+                    Spacer()
+                    Text(model.partState(part)).font(.system(size: 11, weight: .medium)).foregroundColor(Ink.muted)
+                } else {
+                    Button { model.add(part, open: true) } label: { Label("Add", systemImage: "plus") }
+                        .buttonStyle(SoftButton(color: model.hot, strong: true))
+                }
+            }
+        }
+        .padding(18)
+        .glass(round: 24, strong: over, lift: over ? 12 : 5, inside: true)
+        .scaleEffect(over && theme.motion ? 1.015 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .onTapGesture { if added { model.place = .part(part) } }
+        .onHover { now in withAnimation(theme.spring) { over = now } }
+    }
+}
+
+/// The top of every app's tab, with its main switch.
+struct PartHead: View {
+    @EnvironmentObject var model: SettingsModel
+    let part: Part
+
+    var body: some View {
+        HStack(spacing: 16) {
+            PartIcon(part: part, size: 50, lit: model.config.isOn(part))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(part.title).font(.system(size: 24, weight: .bold)).foregroundColor(Ink.sand)
+                Text(part.line).font(.system(size: 12.5)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Toggle(part.title, isOn: model.isOn(part)).labelsHidden().toggleStyle(.switch).tint(model.hot).controlSize(.large)
+            Menu {
+                Button("Remove \(part.title)") { model.remove(part) }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 16))
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26)
+            .help("Its settings are kept for when you add it again.")
+        }
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject var model: SettingsModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar().frame(width: 208)
+            VStack(spacing: 0) {
+                if needsPermission { PermissionBar() }
+                ScrollView {
+                    page.padding(26).frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .id(model.place)
+            }
+        }
+        .background(Backdrop())
+        .overlay { if !model.config.welcomed { WelcomeView() } }
+        .overlay(alignment: .bottom) { Toast() }
+        .preferredColorScheme(.dark)
+        .tint(model.hot)
+    }
+
+    /// Only the trackpad, the windows and the notch's volume keys need it.
+    private var needsPermission: Bool {
+        !model.status.running || (!model.status.trusted && [Part.trackpad, .windows, .island, .clipboard].contains { model.config.isOn($0) })
+    }
+
+    @ViewBuilder private var page: some View {
+        switch model.place {
+        case .apps: LauncherPage()
+        case .part(let part): PartPage(part: part)
+        case .look: LookPage()
+        case .test: TestPage()
+        case .about: AboutPage()
+        }
+    }
+}
+
+struct PartPage: View {
+    let part: Part
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            PartHead(part: part)
+            switch part {
+            case .trackpad: TrackpadTabs()
+            case .dock: DockPage()
+            case .island: IslandPage()
+            case .widgets: WidgetsPage()
+            case .menuBar: MenuBarPage()
+            case .windows: WindowsPage()
+            case .clipboard: ClipboardPage()
+            case .wallpapers: WallpapersPage()
+            case .files: FilesPage()
+            case .cargo: CargoPage()
+            }
+        }
+    }
+}
+
+/// The pages of the trackpad, inside its own tab.
+struct TrackpadTabs: View {
+    @EnvironmentObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 2) {
+                ForEach(Page.trackpad) { page in tab(page) }
+            }
+            .padding(4)
+            .glass(Capsule(style: .circular), inside: true)
+            switch model.page {
+            case .shapes: ShapesPage()
+            case .ready: ReadyPage()
+            case .switches: SwitchesPage()
+            case .key: KeyPage()
+            case .look: DisplayPage()
+            case .feel: FeelPage()
+            case .quiet: QuietPage()
+            default: PadPage()
+            }
+        }
+    }
+
+    private func tab(_ page: Page) -> some View {
+        let chosen = model.page == page
+        return Button { model.page = page } label: {
+            Text(page.rawValue).font(.system(size: 12, weight: .semibold)).fixedSize()
+                .foregroundColor(chosen ? Ink.back : Ink.muted)
+                .padding(.horizontal, 11).frame(height: 27)
+                .background(Capsule(style: .circular).fill(chosen ? model.hot : Color.clear))
+                .contentShape(Capsule(style: .circular))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+struct Sidebar: View {
+    @EnvironmentObject var model: SettingsModel
+    @ObservedObject private var theme = Theme.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 9) {
+                LogoMark().frame(width: 26, height: 26)
+                Text("Gimbal").font(.system(size: 20, weight: .heavy)).foregroundColor(Ink.sand)
+            }
+            .padding(.leading, 8).padding(.top, 34).padding(.bottom, 14)
+            row(.apps, "Apps", "square.grid.2x2.fill")
+            if !model.config.parts.added.isEmpty {
+                Text("Your Apps").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.muted).padding(.leading, 10).padding(.top, 14)
+                    .padding(.bottom, 2)
+            }
+            ForEach(model.config.parts.added) { part in
+                row(.part(part), part.title, part.symbol, on: model.config.isOn(part))
+                    .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .opacity))
+            }
+            Spacer()
+            row(.look, "Look", "paintpalette.fill")
+            row(.test, "Test Mode", "checklist")
+            row(.about, "About", "info.circle.fill")
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity)
+        .glass(round: 22, inside: true)
+        .padding(10)
+        .animation(theme.spring, value: model.config.parts.added)
+    }
+
+    private func row(_ place: Place, _ title: String, _ symbol: String, on: Bool? = nil) -> some View {
+        let chosen = model.place == place
+        return Button { model.place = place } label: {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).frame(width: 20).foregroundColor(chosen ? Ink.back : model.hot)
+                Text(title).foregroundColor(chosen ? Ink.back : Ink.sand).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+                if let on = on {
+                    Circle().fill(on ? (chosen ? Ink.back : model.hot) : Color.clear).frame(width: 6, height: 6)
+                        .overlay(Circle().strokeBorder(chosen ? Ink.back : Ink.muted, lineWidth: on ? 0 : 1))
+                        .accessibilityLabel(on ? "On" : "Off")
+                }
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(chosen ? model.hot : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}

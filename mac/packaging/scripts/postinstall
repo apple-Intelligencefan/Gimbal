@@ -1,0 +1,20 @@
+#!/bin/bash
+# The Accessibility permission belongs to one signature. When that changed, clear Gimbal's own old entry,
+# so macOS asks again instead of showing a switch that is on but does nothing.
+before=$(cat /var/root/.gimbal-before 2>/dev/null)
+rm -f /var/root/.gimbal-before
+now=$(codesign -d -r- /Applications/Gimbal.app 2>/dev/null | sed -n 's/^#* *designated => //p')
+case "$now" in *cdhash*) now="" ;; esac
+if [ -z "$now" ] || [ "$now" != "$before" ]; then
+  tccutil reset Accessibility local.gimbal.agent >/dev/null 2>&1 || true
+fi
+person=$(stat -f %Su /dev/console)
+if [ -n "$person" ] && [ "$person" != "root" ]; then
+  # Yours, just like an app you drag in yourself. That lets it update without asking for a password.
+  chown -R "$person" /Applications/Gimbal.app || true
+  # Tell Launchpad and Spotlight, so Gimbal can be found right away.
+  launchctl asuser "$(id -u "$person")" sudo -u "$person" /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Gimbal.app || true
+  launchctl asuser "$(id -u "$person")" sudo -u "$person" mdimport /Applications/Gimbal.app >/dev/null 2>&1 || true
+  launchctl asuser "$(id -u "$person")" sudo -u "$person" open /Applications/Gimbal.app || true
+fi
+exit 0

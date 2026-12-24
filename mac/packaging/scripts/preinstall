@@ -1,0 +1,14 @@
+#!/bin/bash
+# Close a running copy, so its files can be replaced, and remember how macOS recognized it.
+codesign -d -r- /Applications/Gimbal.app 2>/dev/null | sed -n 's/^#* *designated => //p' > /var/root/.gimbal-before || true
+pkill -x "Gimbal Settings" || true
+pkill -x "Gimbal Files" || true
+pkill -x "Gimbal Cargo" || true # what it already copied stays, and the next time it goes on
+pkill -x "Gimbal" || true
+for _ in $(seq 1 20); do pgrep -x "Gimbal" >/dev/null || break; sleep 0.25; done
+# A copy that hangs does not listen to a friendly request. Left running, it would be the one that opens again.
+pkill -9 -x "Gimbal" || true
+# The Dock, widgets and so on end by themselves when Gimbal does, and put Apple's Dock back.
+for _ in $(seq 1 20); do pgrep -x "Gimbal Parts" >/dev/null || break; sleep 0.25; done
+pkill -9 -x "Gimbal Parts" || true
+exit 0

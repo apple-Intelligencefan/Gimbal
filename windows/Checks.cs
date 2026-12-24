@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Gimbal {
+    /// <summary>Gimbal.exe --check file.txt: tries the logic and writes down what went wrong.</summary>
+    static class Checks {
+        static readonly StringBuilder said = new StringBuilder();
+        static int good, bad;
+
+        static void Expect(bool ok, string what) {
+            if (ok) good++; else { bad++; said.AppendLine("  WRONG: " + what); }
+        }
+
+        static void Try(string name, Action a) {
+            try { a(); } catch (Exception e) { bad++; said.AppendLine("  STOPPED in " + name + ": " + e); }
+        }
+
+        public static int Run(string path) {
+            Try("settings", Settings);
+            Try("shapes", Shapes);
+            Try("pad", Pad);
+            Try("keys", ShortCuts);
+            Try("updates", Updates);
+            Try("windows", Windows_);
+            Try("walls", Walls_);
+            Try("clipboard", Clips);
+            Try("widgets", Widgets);
+            Try("pages", Pages);
+            var line = good + " of " + (good + bad) + " checks passed";
+            said.AppendLine("  " + line);
+            if (path != null) File.WriteAllText(path, said.ToString());
+            return bad == 0 ? 0 : 1;
+        }
+
+        static void Settings() {
+            var c = new Config();
+            c.Added.Add("dock"); c.On.Add("dock"); c.Pad.Edge = 0.2; c.Choices.Note = "Hé \"you\"\n2";
+            c.Pad.Row1[0].Tap = new PadAction("typeText", "a+b");
+            var back = Store.Read(Store.Json.Serialize(c));
+            Expect(back.IsOn("dock") && back.Pad.Edge == 0.2 && back.Choices.Note == c.Choices.Note && back.Pad.Row1[0].Tap.Value == "a+b" && back.Pad.Row1.Count == 3, "settings survive a round trip");
+            Expect(back.Pad.Drawn.Count == c.Pad.Drawn.Count && back.Pad.Drawn[0].Samples[0].Length == c.Pad.Drawn[0].Samples[0].Length, "drawings survive a round trip");
+            Expect(back.Dock.Gadgets.Count == 3 && back.Notch.Tabs.Count == c.Notch.Tabs.Count, "lists do not grow each time they are read");
+            Expect(Store.Read("{}").Pad.Key == "rightCtrl" && Store.Read("{\"Pad\":null,\"Added\":[\"nonsense\"],\"On\":[\"dock\"]}").On.Count == 0, "a half file gives something usable");
+            Expect(Store.Read("{\"Dock\":{\"Size\":9000}}").Dock.Size == 96, "sizes stay between their limits");
+            Expect(!new Config().On.Any() && !new Config().Added.Any(), "a fresh Gimbal has everything off");
+        }
+
+        static void Shapes() {
+            var templates = Recognizer.Templates(Starter.Shapes());
+            var random = new Random(4);
+            int right = 0, all = 0;
+            foreach (var s in Starter.Shapes()) {
+                for (var i = 0; i < 25; i++) {
+                    var turn = (random.NextDouble() - 0.5) * 0.3;
+                    double sx = 0.5 + random.NextDouble() * 0.6, sy = sx * (0.88 + random.NextDouble() * 0.24);
+                    var p = Recognizer.Unpack(s.Samples[0]).Select(q => {
+                        double x = (q.X - 0.5) * sx + (random.NextDouble() - 0.5) * 0.02, y = (q.Y - 0.5) * sy + (random.NextDouble() - 0.5) * 0.02;
+                        return new Pt(0.5 + x * Math.Cos(turn) - y * Math.Sin(turn), 0.5 + x * Math.Sin(turn) + y * Math.Cos(turn));
+                    }).ToList();
+                    all++;
+                    if (Recognizer.Match(p, templates, 0.5)?.Name == s.Name) right++;
+                }
+            }
+            said.AppendLine("  " + right + " of " + all + " sloppy shapes recognized");
+            Expect(right >= all * 0.97, "recognizes sloppy shapes");
+            var noise = Enumerable.Range(0, 60).Select(i => new Pt(random.NextDouble(), random.NextDouble())).ToList();
+            Expect(Recognizer.Match(noise, templates, 0.5) == null, "scribbles are nothing");
+            Expect(Recognizer.Match(new List<Pt> { new Pt(0.5, 0.5) }, templates, 0.5) == null, "one point is nothing");
+        }
+
+        static void Pad() {
+            var set = new PadSettings();
+            var e = new PadEngine(set);
+            Expect(e.ZoneAt(new Pt(0.02, 0.5)) == Zone.Left && e.ZoneAt(new Pt(0.98, 0.5)) == Zone.Right && e.ZoneAt(new Pt(0.5, 0.03)) == Zone.Bottom && e.ZoneAt(new Pt(0.5, 0.95)) == Zone.Buttons, "knows the edges");
+            set.Left.Kind = "off";
+            Expect(e.ZoneAt(new Pt(0.02, 0.5)) != Zone.Left, "an edge that is off is no edge");
+            foreach (var a in Actions.All) Expect(a.Title != "" && a.Glyph != "", a.Id + " has a name and a picture");
+            Expect(Actions.All.Select(a => a.Id).Distinct().Count() == Actions.All.Length, "every action has its own name");
+            foreach (var s in Starter.Shapes()) Expect(Actions.Of(s.Action.Kind).Id == s.Action.Kind, s.Name + " does something that exists");
+            foreach (var b in set.Row1) Expect(Actions.Of(b.Tap.Kind).Id == b.Tap.Kind && Actions.Of(b.Hold.Kind).Id == b.Hold.Kind, "buttons do something that exists");
+        }
+
+        static void ShortCuts() {
+            Expect(Keys.Codes("ctrl+shift+v").SequenceEqual(new[] { 0x11, 0x10, 0x56 }), "reads a shortcut");
+            Expect(Keys.Codes("win+F12").SequenceEqual(new[] { 0x5B, 0x7B }) && Keys.Codes("ctrl++").SequenceEqual(new[] { 0x11, 0xBB }), "reads F12 and plus");
+            Expect(Keys.Codes("banana") == null && Keys.Codes("") == null, "nonsense is no shortcut");
+            foreach (var p in Snap.Standard()) Expect(p.Value == "" || Keys.Codes(p.Value) != null, p.Key + " has a real shortcut");
+            foreach (var n in new[] { 0x41, 0x35, 0x70, 0x25, 0x20, 0xBC }) Expect(Keys.Codes(Keys.Name(n)).Single() == n, "names key " + n);
+            Expect(Snap.Standard().Values.Where(v => v != "").Distinct().Count() == Snap.Standard().Values.Count(v => v != ""), "no shortcut twice");
+        }
+
+        static void Updates() {
+            var sum = new string('a', 64);
+            var r = Updater.Read("version=1.4.0\r\nsha256=" + sum + "\r\nnotes=New\r\n");
+            Expect(r?.version == "1.4.0" && r?.sha == sum && r?.notes == "New", "reads the list");
+            Expect(Updater.Read("version=1.4.0") == null && Updater.Read("<html>") == null && Updater.Read("version=1.4.0;x\nsha256=" + sum) == null && Updater.Read(null) == null, "refuses an odd list");
+            Expect(Updater.Newer("1.10.0", "1.9.9") && !Updater.Newer("1.2.0", "1.2.0") && !Updater.Newer("1.1.9", "1.2.0"), "knows what is newer");
+            var f = Path.GetTempFileName();
+            File.WriteAllText(f, "abc");
+            Expect(Updater.Hash(f) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "counts the SHA-256");
+            File.Delete(f);
+        }
+
+        static void Windows_() {
+            var area = new Native.RECT { Left = 100, Top = 0, Right = 1100, Bottom = 800 };
+            var now = new Native.RECT { Left = 200, Top = 100, Right = 600, Bottom = 400 };
+            foreach (var p in Snap.Places.Where(p => p.id != "back")) {
+                var r = Snap.Place(p.id, area, now, 8);
+                Expect(r.Left >= area.Left + 4 && r.Top >= 4 && r.Right <= area.Right - 4 && r.Bottom <= area.Bottom - 4 && r.Width > 100 && r.Height > 100, p.title + " stays on the screen");
+            }
+            Native.RECT left = Snap.Place("left", area, now, 8), right = Snap.Place("right", area, now, 8);
+            Expect(left.Left == 108 && right.Left - left.Right == 8 && right.Right == 1092, "the gap is the same everywhere: " + (right.Left - left.Right));
+        }
+
+        static void Walls_() {
+            foreach (var s in Walls.Styles) {
+                var a = Dots(Walls.Paint(s.id, Walls.Colors[0].id, 160, 100));
+                Expect(a.Distinct().Count() > 12, s.title + " is a picture");
+                Expect(a.SequenceEqual(Dots(Walls.Paint(s.id, Walls.Colors[0].id, 160, 100))), s.title + " is the same every time");
+            }
+            Expect(Walls.Styles.Length * Walls.Colors.Length == 80, "80 wallpapers");
+        }
+
+        static byte[] Dots(BitmapSource s) {
+            var c = new FormatConvertedBitmap(s, PixelFormats.Bgr32, null, 0);
+            var b = new byte[c.PixelWidth * c.PixelHeight * 4];
+            c.CopyPixels(b, c.PixelWidth * 4, 0);
+            return b;
+        }
+
+        static void Clips() {
+            var secret = Encoding.UTF8.GetBytes("one two");
+            var box = Lock.Close(secret);
+            Expect(box != null && !box.SequenceEqual(secret) && Lock.Open(box).SequenceEqual(secret), "locks and opens");
+            Expect(Lock.Open(new byte[] { 1, 2, 3 }) == null, "a broken file opens as nothing");
+        }
+
+        static void Widgets() {
+            Expect(Gadget.All.Select(g => g.Id).Distinct().Count() == Gadget.All.Length, "every widget has its own name");
+            foreach (var g in Gadget.All) Try(g.Title, () => { Pictures.Draw(Pictures.Widget(g, "small"), 170, 170); Expect(true, ""); });
+            foreach (var t in Store.Now.Notch.Tabs.Concat(Store.Now.Dock.Gadgets)) Expect(Gadget.Find(t) != null, t + " exists");
+        }
+
+        static void Pages() {
+            foreach (var p in PartInfo.All) Store.Now.Added.Add(p.Id);
+            var w = new Launcher();
+            foreach (var id in PartInfo.All.Select(p => p.Id).Concat(new[] { "welcome", "apps", "look", "test", "about" })) Try("page " + id, () => { w.Open(id); Pictures.Draw((FrameworkElement)w.Content, 1040, 720, true); Expect(true, ""); });
+            w.Content = null;
+            w.Close();
+            Store.Now = new Config();
+        }
+    }
+
+    /// <summary>Gimbal.exe --pictures folder: draws every screen with made-up contents, so changes can be looked at.</summary>
+    static class Pictures {
+        public static BitmapSource Draw(FrameworkElement e, double w, double h, bool only = false) {
+            var size = new Size(w, h);
+            e.Measure(size);
+            e.Arrange(new Rect(size));
+            e.UpdateLayout();
+            // Lets everything that waits for a quiet moment finish first.
+            Ui.Line.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            if (only) return null;
+            var b = new RenderTargetBitmap((int)(w * 1.5), (int)(h * 1.5), 144, 144, PixelFormats.Pbgra32);
+            b.Render(e);
+            return b;
+        }
+
+        public static FrameworkElement Widget(Gadget g, string size) {
+            return new Glass(g.Make().As(size), 24, 16);
+        }
+
+        static void Save(string dir, string name, FrameworkElement e, double w, double h) {
+            try {
+                var back = new Grid { Width = w, Height = h, Background = Look.B(Look.Ink) };
+                var old = e.Parent as ContentControl;
+                if (old != null) old.Content = null;
+                back.Children.Add(e);
+                var p = new PngBitmapEncoder();
+                p.Frames.Add(BitmapFrame.Create(Draw(back, w, h)));
+                using (var f = File.Create(Path.Combine(dir, name + ".png"))) p.Save(f);
+                back.Children.Clear();
+            } catch (Exception x) { File.AppendAllText(Path.Combine(dir, "trouble.txt"), name + ": " + x + "\r\n"); }
+        }
+
+        public static int Run(string dir) {
+            Directory.CreateDirectory(dir);
+            Store.Now.Motion = false;
+            Store.Now.Choices.Todo = new List<TodoItem> { new TodoItem { Text = "Print the topper", Done = true }, new TodoItem { Text = "Pack for the trip" }, new TodoItem { Text = "Call Sam" } };
+            Store.Now.Choices.Note = "Launch window opens at 21:40.";
+            foreach (var p in PartInfo.All) { Store.Now.Added.Add(p.Id); Store.Now.On.Add(p.Id); }
+            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about" }) {
+                var w = new Launcher();
+                w.Open(id);
+                Save(dir, "page-" + id, (FrameworkElement)w.Content, 1040, id == "trackpad" ? 1500 : 760);
+                w.Close();
+            }
+            var s = new SetupWindow();
+            s.Show_.Time = 7.3;
+            Save(dir, "setup", (FrameworkElement)s.Content, 620, 620);
+            s.Close();
+            var wall = new WrapPanel { Width = 1000 };
+            foreach (var g in Gadget.All) { var e = Widget(g, "small"); e.Width = e.Height = 170; e.Margin = new Thickness(12); wall.Children.Add(e); }
+            Save(dir, "widgets-small", wall, 1000, 1200);
+            var wide = new WrapPanel { Width = 1160 };
+            foreach (var g in Gadget.All) { var e = Widget(g, "medium"); e.Width = 356; e.Height = 170; e.Margin = new Thickness(12); wide.Children.Add(e); }
+            Save(dir, "widgets-medium", wide, 1160, 2100);
+            var pad = new PadEngine(Store.Now.Pad);
+            Save(dir, "pad", new PadView(pad) { Width = 420, Height = 262 }, 460, 300);
+            var walls = new WrapPanel { Width = 1000 };
+            foreach (var one in Walls.Styles) walls.Children.Add(new Image { Source = Walls.Paint(one.id, Walls.Colors[walls.Children.Count % Walls.Colors.Length].id, 480, 270), Width = 240, Height = 135, Margin = new Thickness(5) });
+            Save(dir, "wallpapers", walls, 1000, 450);
+            return File.Exists(Path.Combine(dir, "trouble.txt")) ? 1 : 0;
+        }
+    }
+}

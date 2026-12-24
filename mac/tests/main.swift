@@ -1,0 +1,383 @@
+import AppKit
+
+// Runs on the Mac before every build. One failure stops the installer from being made.
+var failures = 0
+var checks = 0
+
+func expect(_ ok: Bool, _ what: String) {
+    checks += 1
+    if !ok {
+        failures += 1
+        print("  FAILED: \(what)")
+    }
+}
+
+// Keys
+expect(KeyCombo("shift+cmd+t")?.pretty == "⇧⌘T", "reads a shortcut")
+expect(KeyCombo("cmd+nonsense") == nil, "refuses an unknown key")
+expect(KeyCombo("ctrl+left")?.flags.contains(.maskSecondaryFn) == true, "arrows carry the fn flag")
+expect(KeyCombo.text(code: 17, control: false, option: false, shift: true, command: true) == "shift+cmd+t", "records a shortcut")
+for kind in ActionKind.allCases {
+    if let combo = kind.combo { expect(KeyCombo(combo) != nil, "\(kind) has a valid shortcut") }
+}
+
+// Jumps in music and video
+for kind in ActionKind.allCases { expect(NSImage(systemSymbolName: kind.symbol, accessibilityDescription: nil) != nil, "\(kind) has a picture") }
+for n in [5, 10, 15, 30] { expect(NSImage(systemSymbolName: "gobackward.\(n)", accessibilityDescription: nil) != nil && NSImage(systemSymbolName: "goforward.\(n)", accessibilityDescription: nil) != nil, "\(n) seconds has its pictures") }
+expect(ActionKind.skipBack10.seconds == -10 && ActionKind.skipAhead5.seconds == 5 && ActionKind.playPause.seconds == nil, "a jump knows its seconds")
+expect(Media.presses(5) == 1 && Media.presses(-10) == 2 && Media.presses(2) == 1 && Media.presses(9999) == 60, "arrow keys go 5 seconds each")
+expect(Media.number(-12.5) == "-12.50", "numbers in a script have a point")
+for player in Media.players where NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.id) != nil {
+    // Only reads the words that this player understands. Nothing is opened and nothing plays.
+    var wrong: NSDictionary?
+    let script = NSAppleScript(source: Media.script(player, move: "set spot to spot + (-10.00)", always: false))
+    expect(script?.compileAndReturnError(&wrong) == true, "\(player.id) understands a jump: \(wrong?[NSAppleScript.errorMessage] ?? "")")
+}
+
+// AI usage
+let answer = "limit\tfive\t4\t1798151400\nlimit\tweek\t24\t0\nlimit\tweek:Fable\t130\t1798200000\ntokens\tfive\t12\ntokens\tlife\t99\nsince\t1700000000\nchat\tbusy\t7\t1798133607\tMy: Chat\nchat\toff\t3\t0\t\n"
+if let ai = AIUsage.read(answer) {
+    expect(ai.fiveHours?.percent == 4 && ai.fiveHours?.reset == Date(timeIntervalSince1970: 1_798_151_400), "reads the 5 hour limit")
+    expect(ai.wholeWeek?.percent == 24 && ai.wholeWeek?.reset == nil && ai.limits[2].percent == 100, "reads the weekly limit")
+    expect(ai.five == 12 && ai.life == 99 && ai.working == 1 && ai.open == 1 && ai.chats[0].name == "My: Chat", "reads tokens and chats")
+} else { expect(false, "reads an answer") }
+expect(AIUsage.read("") == nil && AIUsage.read("Permission denied") == nil, "no answer is no numbers")
+expect(AIUsage.goodHost("me@box.local") && !AIUsage.goodHost("-oProxyCommand=x@y") && !AIUsage.goodHost("me@-x") && !AIUsage.goodHost("a@b;ls") && !AIUsage.goodHost(""), "takes only a real address")
+expect(AIUsage.wait(Date().addingTimeInterval(17820)) == "4h 57m" && AIUsage.wait(Date().addingTimeInterval(-5)) == "Now", "says how long it takes")
+
+// Ready made pads
+expect(Set(PadTemplate.all.map { $0.name }).count == PadTemplate.all.count, "every ready made pad has its own name")
+for template in PadTemplate.all {
+    expect(template.buttons.count <= 8, "\(template.name) has at most 8 buttons")
+    for action in template.buttons where action.kind == .keystroke {
+        expect(KeyCombo(action.value) != nil, "\(template.name): \(action.value)")
+    }
+}
+
+// Trigger key
+var trigger = Trigger()
+expect(trigger.matches(0x100110), "right command opens the pad")
+expect(!trigger.matches(0x100108), "left command does not")
+expect(!trigger.matches(0x120112), "right command with shift does not")
+trigger.eitherSide = true
+expect(trigger.matches(0x100108) && trigger.matches(0x100110), "either side works")
+trigger.keys = [.leftControl, .leftOption]
+trigger.eitherSide = false
+expect(trigger.matches(0x21) && !trigger.matches(0x1), "two keys must both be down")
+
+// Settings file
+var config = Config()
+config.look.theme = .polar
+config.layouts[0].buttons.removeLast()
+if let data = try? Store.encode(config) {
+    expect(Store.decode(data) == config, "settings survive saving")
+} else {
+    expect(false, "settings can be saved")
+}
+let old = Data("{\"enabled\":false,\"layouts\":[{\"id\":\"everywhere\",\"name\":\"Everywhere\"}]}".utf8)
+expect(Store.decode(old)?.enabled == false, "an older file keeps its choices")
+expect(Store.decode(old)?.switches.haptics == true, "an older file gets new switches")
+let older = Data("{\"layouts\":[{\"id\":\"everywhere\",\"buttons\":[{\"id\":\"a\",\"tap\":{\"kind\":\"nextTrack\",\"value\":\"\",\"label\":\"\"},\"hold\":{\"kind\":\"none\",\"value\":\"\",\"label\":\"\"},\"weight\":1},{\"id\":\"b\",\"tap\":{\"kind\":\"previousTrack\",\"value\":\"\",\"label\":\"\"},\"hold\":{\"kind\":\"mute\",\"value\":\"\",\"label\":\"\"},\"weight\":1}]}]}".utf8)
+if let pad = Store.decode(older)?.layouts.first {
+    expect(pad.buttons[0].hold.kind == .skipAhead10 && pad.bottom.kind == .seek, "an older pad gets the jumps")
+    expect(pad.buttons[1].hold.kind == .mute, "and keeps what was chosen")
+} else { expect(false, "an older pad can be read") }
+var still = Config()
+still.layouts[0].bottom = SliderSlot(.off)
+expect((try? Store.encode(still)).flatMap { Store.decode($0) }?.layouts[0].bottom.kind == .off, "a slider you switch off stays off")
+expect(Store.decode(Data("broken".utf8)) == nil, "a broken file is noticed")
+
+// Layouts
+var own = PadLayout()
+own.apps = ["test.app"]
+config.layouts.append(own)
+expect(config.layout(for: "test.app").id == own.id, "an app gets its own layout")
+expect(config.layout(for: "test.app").shapes.count == StarterShapes.all.count, "and the shared shapes")
+expect(config.layout(for: "other.app").id == PadLayout.everywhereID, "other apps get the normal one")
+config.switches.appLayouts = false
+expect(config.layout(for: "test.app").id == PadLayout.everywhereID, "the switch for app layouts works")
+
+// Shapes, drawn badly on purpose
+struct Dice: RandomNumberGenerator {
+    var state: UInt64 = 7
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state ^ (state >> 29)
+    }
+}
+var dice = Dice()
+let shapes = StarterShapes.all
+let templates = Recognizer.templates(shapes)
+var right = 0, wrong = 0, total = 0
+for shape in shapes {
+    for _ in 0..<60 {
+        let turn = Double.random(in: -0.16...0.16, using: &dice)
+        let sx = Double.random(in: 0.25...0.9, using: &dice)
+        let sy = sx * Double.random(in: 0.82...1.2, using: &dice)
+        let stroke = shape.samples[0].map { p -> Pt in
+            let x = (p.x - 0.5) * sx, y = (p.y - 0.5) * sy
+            return Pt(x: x * cos(turn) - y * sin(turn) + Double.random(in: -0.003...0.003, using: &dice),
+                      y: x * sin(turn) + y * cos(turn) + Double.random(in: -0.003...0.003, using: &dice))
+        }
+        total += 1
+        if let match = Recognizer.match(stroke, templates, strictness: 0.5) {
+            if match.shape.name == shape.name { right += 1 } else { wrong += 1 }
+        }
+    }
+}
+expect(Double(right) / Double(total) > 0.93, "recognizes sloppy shapes (\(right) of \(total))")
+expect(wrong == 0, "never runs the wrong shape (\(wrong) of \(total))")
+expect(Recognizer.match([Pt(x: 0, y: 0), Pt(x: 0, y: 0)], templates, strictness: 0) == nil, "ignores a tap")
+
+// Test Mode
+let plan = TestPlan.steps(Config(), all: true)
+expect(Set(plan.map { $0.id }).count == plan.count, "every test step has its own name")
+let covered = Set(plan.flatMap { $0.covers })
+func switchNames(_ thing: Any, _ part: Part) -> [String] {
+    Mirror(reflecting: thing).children.filter { $0.value is Bool }.compactMap { $0.label }.map { part.rawValue + "." + $0 }
+}
+let every = PartSettings()
+let switches = Set(Mirror(reflecting: Switches()).children.compactMap { $0.label })
+    .union(switchNames(every.dock, .dock)).union(switchNames(every.island, .island)).union(switchNames(every.widgets, .widgets))
+    .union(switchNames(every.menuBar, .menuBar)).union(switchNames(every.windows, .windows)).union(switchNames(every.clipboard, .clipboard))
+    .union(switchNames(every.wallpapers, .wallpapers)).union(switchNames(every.files, .files))
+    .union(switchNames(every.cargo, .cargo))
+expect(covered == switches, "every switch has a test: \(covered.symmetricDifference(switches).sorted())")
+expect(TestPlan.steps(Config()).allSatisfy { $0.part == .trackpad }, "only apps that are on are tested")
+expect(!TestPlan.steps(Store.fresh).contains { $0.way != .automatic }, "an empty Gimbal has nothing to try")
+var bare = Config()
+bare.enabled = false
+bare.switches.shapes = false
+bare.layouts[0].buttons = []
+bare.layouts[0].shapes = []
+bare.layouts[0].left.kind = .off
+let tested = bare.forTesting()
+let testPad = tested.layout(for: nil)
+expect(tested.enabled && tested.switches.shapes && tested.switches.latch, "a test switches everything on")
+expect(testPad.buttons.count >= 2 && testPad.buttons.contains { !$0.hold.isEmpty }, "a test pad has buttons to press")
+expect(!testPad.shapes.isEmpty && testPad.left.kind != .off && testPad.bottom.kind != .off, "a test pad is complete")
+expect(tested.layout(for: "com.apple.finder").id != PadLayout.everywhereID, "a test has a pad for the Finder")
+
+// The new apps
+expect(Store.fresh.parts.added.isEmpty && !Store.fresh.enabled, "a new Gimbal starts empty")
+expect(Store.decode(old)?.parts.added == [.trackpad], "someone who already had Gimbal keeps the trackpad")
+var many = Config()
+for part in Part.allCases { many.add(part) }
+expect(many.parts.added.count == Part.allCases.count && Part.allCases.allSatisfy { many.isOn($0) }, "adding an app switches it on")
+expect(many.needsParts, "visible apps need the second process")
+many.remove(.dock)
+expect(!many.isOn(.dock) && !many.parts.added.contains(.dock), "removing an app switches it off")
+for part in Part.allCases { many.turn(part, on: false) }
+expect(!many.needsParts, "nothing on means no second process")
+for place in WindowPlace.allCases where !place.standardKey.isEmpty { expect(KeyCombo(place.standardKey) != nil, "\(place.title) has a valid shortcut") }
+let placeKeys = WindowPlace.allCases.map { $0.standardKey }.filter { !$0.isEmpty }
+expect(Set(placeKeys).count == placeKeys.count, "every place has its own shortcut")
+expect(KeyCombo(ClipboardSettings().shortcut) != nil && KeyCombo(FileSettings().shortcut) != nil && KeyCombo(CargoSettings().shortcut) != nil, "the other shortcuts are valid")
+var desk = WidgetSettings()
+for _ in 0..<8 {
+    let spot = desk.freeSpot(.small, width: 1440, height: 900)
+    let covers = desk.items.contains { spot.x < $0.x + $0.size.width && $0.x < spot.x + 164 && spot.y < $0.y + $0.size.height && $0.y < spot.y + 164 }
+    expect(!covers, "a new widget gets a free place")
+    desk.items.append(PlacedGadget(.moon, .small, x: spot.x, y: spot.y))
+}
+
+// Names
+var names = NamePlan()
+names.find = "img"
+names.replace = "Rocket"
+expect(names.names(["IMG_1.JPG", ".img", "img"]) == ["Rocket_1.JPG", ".Rocket", "Rocket"], "find and replace in names")
+names = NamePlan()
+names.number = true
+names.letters = .lower
+names.before = "Trip "
+expect(names.names(["A.png", "B.tar.gz"]) == ["Trip a 01.png", "Trip b.tar 02.gz"], "numbers names")
+let tiles = Tiles.lay([50, 30, 10, 5, 5], in: CGRect(x: 0, y: 0, width: 200, height: 100))
+expect(tiles.count == 5 && abs(tiles.reduce(0) { $0 + $1.width * $1.height } - 20000) < 1, "tiles fill the whole space")
+expect(abs(tiles[0].width * tiles[0].height - 10000) < 1, "half of the space is half of the tiles")
+
+// Real files, in a new folder that only this test uses
+func wait(_ what: String, _ done: () -> Bool) {
+    let end = Date().addingTimeInterval(20)
+    while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    expect(done(), what)
+}
+let disk = FileManager.default
+let lab = disk.temporaryDirectory.appendingPathComponent("gimbal-checks-\(UUID().uuidString)").resolvingSymlinksInPath()
+let sub = lab.appendingPathComponent("Sub")
+func make(_ name: String, _ text: String) -> URL {
+    let url = lab.appendingPathComponent(name)
+    try? Data(text.utf8).write(to: url)
+    return url
+}
+func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+try disk.createDirectory(at: sub, withIntermediateDirectories: true)
+let jobs = FileJobs.shared
+let one = make("one.txt", "1"), two = make("two.txt", "2")
+_ = make("Sub/one.txt", "old")
+jobs.bring([one], to: sub, move: false)
+wait("a copy gets a free name") { jobs.busy == nil && text(sub.appendingPathComponent("one 2.txt")) == "1" }
+expect(text(sub.appendingPathComponent("one.txt")) == "old" && text(one) == "1", "a copy never writes over a file")
+jobs.bring([two], to: sub, move: true)
+wait("a file moves") { jobs.busy == nil && text(sub.appendingPathComponent("two.txt")) == "2" && !disk.fileExists(atPath: two.path) }
+jobs.undo {}
+wait("a move can be undone") { jobs.busy == nil && text(two) == "2" }
+jobs.bring([sub], to: sub, move: true)
+wait("a folder cannot go inside itself") { jobs.busy == nil && disk.fileExists(atPath: sub.path) }
+jobs.rename(one, to: "two.txt")
+expect(text(one) == "1" && text(two) == "2", "a new name never writes over a file")
+jobs.rename(one, to: "bad/name")
+expect(text(one) == "1", "refuses a bad name")
+jobs.renameAll([(one, "two.txt"), (two, "one.txt")]) {}
+wait("names can trade places") { jobs.busy == nil && text(one) == "2" && text(two) == "1" }
+jobs.undo {}
+wait("and back again") { jobs.busy == nil && text(one) == "1" && text(two) == "2" }
+
+let long = String(repeating: "gimbal", count: 20_000)
+_ = make("twin a.bin", long)
+_ = make("Sub/twin b.bin", long)
+_ = make("same size.bin", String(long.dropLast()) + "x")
+var twins: [[FileItem]]?
+Walker.twins(lab, stop: StopSign(), news: { _ in }, done: { twins = $0 })
+wait("finds copies") { twins != nil }
+expect(twins?.count == 1 && Set(twins?.first?.map { $0.name } ?? []) == ["twin a.bin", "twin b.bin"], "and only real copies: \(twins?.map { $0.map { $0.name } } ?? [])")
+expect(Walker.size(of: lab, stop: StopSign()) >= 360_000, "counts a folder")
+var hits: [FileItem] = []
+var ended = false
+Walker.search(lab, for: "twin", hidden: false, stop: StopSign()) { found, done in
+    hits += found
+    ended = ended || done
+}
+wait("search ends") { ended }
+expect(hits.count == 2, "search looks in folders below: \(hits.count)")
+
+// Cargo: what files are for
+signal(SIGPIPE, SIG_IGN)
+let atlas = Atlas(home: "/Users/sam", appName: { ["com.spotify.client": "Spotify", "com.apple.Safari": "Safari"][$0] })
+func verdict(_ path: String, folder: Bool = false) -> Verdict { atlas.about(path, isFolder: folder).verdict }
+expect(atlas.about("/Users/sam/Library/Caches/com.spotify.client", isFolder: true) == Purpose("Copies that Spotify keeps to be faster.", .remake), "knows whose cache it is")
+expect(atlas.about("/Users/sam/Library/Application Support/Spotify", isFolder: true).line == "What Spotify remembers.", "knows an app by its name")
+expect(verdict("/Users/sam/Library/Preferences/com.apple.finder.plist") == .system, "leaves Apple's settings alone")
+expect(verdict("/Users/sam/Downloads/Thing.dmg") == .leftover && verdict("/Users/sam/Downloads/Thing.pdf") == .yours, "an installer is a leftover, a document is yours")
+expect(verdict("/Users/sam/rocket/node_modules", folder: true) == .remake && verdict("/Users/sam/rocket/node_modules/a/b.js") == .remake, "building blocks come back")
+expect(verdict("/Users/sam/rocket/.git", folder: true) == .important && verdict("/Users/sam/.ssh/id_rsa") == .important, "keys and history are important")
+expect(verdict("/Users/sam/.claude/skills/sky/SKILL.md") == .claude && verdict("/Users/sam/.claude/projects/-Users-sam/x.jsonl") == .claude && verdict("/Users/sam/rocket/CLAUDE.md") == .claude, "knows Claude's files")
+expect(verdict("/Users/sam/.claude/shell-snapshots/a.sh") == .remake, "and which of those come back")
+expect(verdict("/System/Library/x.log") == .system && verdict("/usr/bin/perl") == .system, "a log of macOS is still macOS")
+expect(atlas.about("/Users/sam/.claude/projects/-Users-sam-Projects-rocket", isFolder: true).line == "The chats in Projects rocket.", "reads the name of a chat folder")
+expect(Atlas(home: "/var/x").short("/private/var/x/a") == "~/a" && atlas.mustStay("/private/etc/hosts") != nil, "knows the second name of a folder")
+for (place, purpose) in Atlas.places { expect(purpose.line.hasSuffix(".") && purpose.line.count < 110, "\(place) has one good line") }
+
+// What may never go
+for path in ["/", "/System/Library", "/Library/Fonts", "/usr/local/bin/x", "/Users/sam", "/Users/sam/Library", "/Users/sam/Library/Caches", "/Users/sam/Library/Keychains/login.keychain-db", "/Users/sam/Documents", "/Users/sam/Documents/", "/Users/sam/.claude", "/Users/sam/.claude/projects", "/Users/sam/.ssh", "/Users/other/file", "/Applications", "/Applications/Safari.app", "/Applications/Utilities/Terminal.app", "/Applications/Thing.app/Contents", "/Users/sam/Documents/../Library", "/Users/sam/Library/Preferences/com.apple.finder.plist", "/Volumes/Disk"] {
+    expect(atlas.mustStay(path) != nil, "\(path) stays")
+}
+for path in ["/Users/sam/Documents/a.txt", "/Users/sam/Downloads/Thing.dmg", "/Users/sam/Library/Caches/com.spotify.client", "/Applications/Thing.app", "/Users/sam/rocket", "/Users/sam/Library/Developer/Xcode/DerivedData", "/Volumes/Disk/old.zip", "/Users/sam/.claude/plans/a.md"] {
+    expect(atlas.mustStay(path) == nil, "\(path) may go: \(atlas.mustStay(path) ?? "")")
+}
+var kept = CargoNotes()
+kept.kept = ["~/Documents/School"]
+expect(kept.keeps("~/Documents/School/a.txt") && kept.keeps("~/Documents") && !kept.keeps("~/Documents/Schoolbook") && !kept.keeps("~/Downloads"), "Keep holds what is inside and around it")
+
+// The slow glide
+var glide = Sweep(start: 3, count: 10, before: [0])
+for _ in 0..<10 { glide.move(0.25) }
+expect(glide.row == 6 && glide.rows { _ in true } == IndexSet([0, 3, 4, 5, 6]), "glides down and keeps what was chosen: \(glide.row)")
+expect(glide.rows { $0 != 5 } == IndexSet([0, 3, 4, 6]), "steps over what has to stay")
+glide.move(-100)
+expect(glide.row == 0 && glide.rows { _ in true } == IndexSet(0...3), "goes up as well, and stops at the top")
+glide.move(1000)
+expect(glide.isAtEnd && glide.rows { _ in true }.count == 8, "and stops at the end")
+var lose = Sweep(start: 2, count: 10, before: IndexSet(0...6))
+lose.move(2)
+expect(lose.rows { _ in true } == [0, 1, 5, 6], "starting on a chosen row takes rows away")
+expect(Sweep.boost(10) == 1 && Sweep.boost(120) == 2 && Sweep.boost(9999) == 4, "pulling further goes faster")
+var quick = 1.0
+for _ in 0..<30 { quick = Sweep.step(quick, faster: true) }
+expect(quick == 80, "the speed goes all the way up")
+for _ in 0..<30 { quick = Sweep.step(quick, faster: false) }
+expect(quick == 1, "and all the way down: \(quick)")
+
+// A real pack, there and back
+let old_ = lab.appendingPathComponent("old/sam"), fresh_ = lab.appendingPathComponent("new/kim"), stick = lab.appendingPathComponent("stick")
+func put(_ base: URL, _ name: String, _ text: String) {
+    let url = base.appendingPathComponent(name)
+    try? disk.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? Data(text.utf8).write(to: url)
+}
+try disk.createDirectory(at: stick, withIntermediateDirectories: true)
+let chats = Unpacker.code(old_.path)
+put(old_, ".claude/projects/\(chats)/one.jsonl", "chat")
+put(old_, ".claude/projects/\(chats)-rocket/two.jsonl", "chat two")
+put(old_, "Documents/a b.txt", "from the old one")
+put(old_, "Documents/same.txt", "same")
+put(old_, "Documents/only old.txt", "x")
+put(old_, "Documents/run.sh", "#!/bin/sh\n")
+try disk.setAttributes([.posixPermissions: 0o755], ofItemAtPath: old_.appendingPathComponent("Documents/run.sh").path)
+try disk.createSymbolicLink(atPath: old_.appendingPathComponent("Documents/link").path, withDestinationPath: "a b.txt")
+put(fresh_, "Documents/a b.txt", "from the new one")
+put(fresh_, "Documents/same.txt", "same")
+var manifest = Manifest(home: old_.path, chip: "x86_64", system: "test", gimbal: "1")
+let papers = Crate(id: 1, title: "Documents", group: .folder, place: "~/Documents", inside: "Documents", file: "001.tar")
+let talk = Crate(id: 2, title: "Chats", group: .claude, place: "~/.claude/projects", inside: ".claude/projects", file: "002.tar")
+for crate in [papers, talk] {
+    manifest.crates.append(try Packer.fill(crate, from: .here(old_, crate.inside, without: []), in: stick, stop: StopSign(), news: { _ in }))
+}
+try manifest.write(stick)
+let back = Manifest.read(stick)
+expect(back?.crates == manifest.crates && back?.crates.allSatisfy { $0.sha256.count == 64 && $0.bytes > 0 && $0.note == nil } == true, "a pack reads back")
+let one_ = try Unpacker.land(manifest.crates[0], from: stick, manifest: manifest, home: fresh_, stop: StopSign())
+expect(one_ == Landing(new: 3, same: 1, beside: 1), "new, same and different files: \(one_)")
+expect(text(fresh_.appendingPathComponent("Documents/a b.txt")) == "from the new one" && text(fresh_.appendingPathComponent("Documents/a b (From Old Mac).txt")) == "from the old one", "both versions are there")
+expect((try? disk.destinationOfSymbolicLink(atPath: fresh_.appendingPathComponent("Documents/link").path)) == "a b.txt" && disk.isExecutableFile(atPath: fresh_.appendingPathComponent("Documents/run.sh").path), "links and rights survive")
+let two_ = try Unpacker.land(manifest.crates[0], from: stick, manifest: manifest, home: fresh_, stop: StopSign())
+expect(two_.new == 0 && two_.beside == 0 && two_.trouble.isEmpty, "a second time changes nothing: \(two_)")
+_ = try Unpacker.land(manifest.crates[1], from: stick, manifest: manifest, home: fresh_, stop: StopSign())
+expect(text(fresh_.appendingPathComponent(".claude/projects/\(Unpacker.code(fresh_.path))-rocket/two.jsonl")) == "chat two", "chats follow you to another user name")
+expect(((try? disk.contentsOfDirectory(atPath: fresh_.appendingPathComponent("Library/Caches/local.gimbal.cargo").path)) ?? []).isEmpty, "nothing is left behind while unpacking")
+if let edit = try? FileHandle(forWritingTo: stick.appendingPathComponent("001.tar")) {
+    try edit.seek(toOffset: 700)
+    edit.write(Data("!".utf8))
+    try edit.close()
+}
+expect((try? Unpacker.land(manifest.crates[0], from: stick, manifest: manifest, home: lab.appendingPathComponent("third"), stop: StopSign())) == nil, "a damaged pack is refused")
+expect(!disk.fileExists(atPath: lab.appendingPathComponent("third/Documents").path), "and nothing of it is copied")
+for (place, inside, file) in [("/etc/hosts", "x", "x"), ("~/../x", "x", "x"), ("~/a", "../x", "x"), ("~/a", "/x", "x"), ("~/a", "x", "../x"), ("~", "x", "x"), ("/Applications/a/b.app", "x", "x"), ("/Applications/../b.app", "x", "x"), ("~/", "x", "x")] {
+    expect(!Crate(id: 1, title: "", group: .kept, place: place, inside: inside, file: file).isSound, "refuses \(place) from \(inside) in \(file)")
+}
+expect(Crate(id: 1, title: "", group: .kept, place: "/Applications/Season Sound.app", inside: "Season Sound.app", file: "1.tar").isSound, "an app is fine")
+
+// Claude's script, here
+let script = URL(fileURLWithPath: "packaging/claude-made.pl")
+let made = ClaudeMade.read("project\t/Users/sam/rocket\t3\t900\t1000\tbuild.sh\tRocket Clock\nfile\t/Users/sam/rocket/a.txt\t5\t1000\t/Users/sam/rocket\nfile\t/Users/sam/b.sh\t7\t1000\t-\napp\tnl.sam.rocket\t/Users/sam/rocket\n", far: false)
+expect(made.projects.first?.make == "build.sh" && made.projects.first?.made.count == 1 && made.projects.first?.apps == ["nl.sam.rocket"] && made.loose.first?.bytes == 7, "reads what Claude made")
+expect(ClaudeMade.ask(host: nil, apps: ["nl.sam.rocket"], script: script) != nil, "the script runs on this Mac")
+if case .program(let program, let words, let list)? = ClaudeMade.packing(["a b"], host: nil, keys: false, script: script) {
+    expect(program == "/usr/bin/perl" && words.last == "--pack" && list == Data("a b\n".utf8), "asks for a pack")
+}
+let empty = Crate(id: 3, title: "Nothing", group: .made, place: "~/no", inside: "no", file: "003.tar")
+expect((try? Packer.fill(empty, from: .here(old_, "not there", without: []), in: stick, stop: StopSign(), news: { _ in })) == nil && !disk.fileExists(atPath: stick.appendingPathComponent("003.tar").path), "something that is not there is no crate")
+let again = Again.script("Rocket's Clock", in: "/Users/sam/it's here", make: "build.sh") ?? ""
+expect(again.contains("cd '/Users/sam/it'\\''s here'") && again.contains("bash build.sh $more"), "names with a quote are safe in Terminal")
+expect(Again.script("x", in: "/", make: "unknown") == nil, "only runs what it knows")
+expect(papers.fits("arm64") && !Crate(id: 1, title: "", group: .made, place: "~/a", inside: "a", file: "a", chips: ["x86_64"]).fits("arm64"), "knows which app fits the chip")
+let me = AppInfo(URL(fileURLWithPath: "/System/Applications/Calculator.app"))
+expect(me?.chips.contains("x86_64") == true && me?.isHomemade == false, "sees the chips of an app: \(me?.chips ?? [])")
+
+// A survey of real files
+put(lab, "home/Library/Caches/com.spotify.client/a/b.bin", String(repeating: "x", count: 300_000))
+put(lab, "home/Downloads/Thing.dmg", String(repeating: "x", count: 90_000))
+put(lab, "home/Documents/keep.txt", String(repeating: "x", count: 50_000))
+// The folder for temporary files has two names on a Mac. Cargo looks with the real one.
+let house = (try? lab.appendingPathComponent("home").resourceValues(forKeys: [.canonicalPathKey]))?.canonicalPath ?? lab.appendingPathComponent("home").path
+let walked = Scan.survey([URL(fileURLWithPath: house)], atlas: Atlas(home: house), stop: StopSign(), news: { _ in })
+expect(walked.files == 3 && Set(walked.back.map { $0.name }) == ["com.spotify.client", "Thing.dmg"], "finds what may go: \(walked.back.map { $0.name }) of \(walked.files) in \(house)")
+expect((walked.totals[.yours] ?? 0) >= 50_000 && (walked.totals[.remake] ?? 0) >= 300_000 && (walked.back.first?.size ?? 0) >= 300_000, "and adds it up")
+try? disk.removeItem(at: lab)
+
+// Updates
+let news = UpdateState.read("state=waiting\nversion=1.2.3\ntime=1000\nnotes=New = better\n")
+expect(news.phase == .waiting && news.version == "1.2.3" && news.notes == "New = better", "reads what the updater wrote")
+expect(UpdateState.read("state=building\ntime=1000").busy == false, "an old, stopped update is not busy")
+
+print("  \(checks - failures) of \(checks) checks passed, \(right) of \(total) sloppy shapes recognized")
+exit(failures == 0 ? 0 : 1)
