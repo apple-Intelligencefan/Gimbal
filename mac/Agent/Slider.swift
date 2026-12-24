@@ -14,17 +14,20 @@ final class SliderDriver {
     let first: Double?
     /// During a test, sliders that would leave the test page only count their steps.
     private let real: Bool
+    /// Only for the check of the display: a level that is not the one of this Mac and never reaches it.
+    private let pretends: Bool
     private var travel = 0.0
     private var total = 0.0
     private var pixels = 0.0
     private var notch = 0
 
-    init(_ slot: SliderSlot) {
+    init(_ slot: SliderSlot, pretend: Double? = nil) {
         self.slot = slot
+        pretends = pretend != nil
         let now: Double?
         switch slot.kind {
-        case .volume: now = Sound.level
-        case .brightness: now = Light.level
+        case .volume: now = pretend ?? Sound.level
+        case .brightness: now = pretend ?? Light.level
         default: now = nil
         }
         level = now
@@ -50,7 +53,7 @@ final class SliderDriver {
             let next = min(1, max(0, now + d * 1.15))
             guard next != now else { return false }
             level = next
-            if slot.kind == .volume { Sound.set(next) } else { Light.set(next) }
+            if !pretends { (slot.kind == .volume ? Dial.sound : Dial.light).turn(to: next) }
             let at = Int((next * 16).rounded())
             defer { notch = at }
             return at != notch
@@ -98,6 +101,41 @@ final class SliderDriver {
         case .seek: Media.skip(up ? 5 : -5)
         case .custom: Actions.run(up ? slot.up : slot.down)
         case .off, .scroll: break
+        }
+    }
+}
+
+/// Turns the sound or the brightness on a line of its own, so the display never waits for the Mac's answer.
+/// When the finger is faster, only the newest level is used.
+final class Dial {
+    static let sound = Dial(Sound.set), light = Dial(Light.set)
+
+    private let work: (Double) -> Void
+    private let line = DispatchQueue(label: "local.gimbal.dial", qos: .userInteractive)
+    private let lock = NSLock()
+    private var next: Double?
+    private var busy = false
+
+    init(_ work: @escaping (Double) -> Void) { self.work = work }
+
+    func turn(to level: Double) {
+        lock.lock()
+        next = level
+        let start = !busy
+        busy = true
+        lock.unlock()
+        if start { line.async { self.run() } }
+    }
+
+    private func run() {
+        while true {
+            lock.lock()
+            let now = next
+            next = nil
+            if now == nil { busy = false }
+            lock.unlock()
+            guard let level = now else { return }
+            work(level)
         }
     }
 }

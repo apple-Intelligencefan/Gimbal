@@ -39,36 +39,42 @@ namespace Gimbal {
         [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DeviceList { }
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IDeviceList {
-            int EnumAudioEndpoints(int flow, int mask, out IntPtr devices);
-            int GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
+            [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IntPtr devices);
+            [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
         }
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IDevice { int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+        interface IDevice { [PreserveSig] int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IVolume {
-            int RegisterControlChangeNotify(IntPtr n);
-            int UnregisterControlChangeNotify(IntPtr n);
-            int GetChannelCount(out uint n);
-            int SetMasterVolumeLevel(float db, ref Guid who);
-            int SetMasterVolumeLevelScalar(float level, ref Guid who);
-            int GetMasterVolumeLevel(out float db);
-            int GetMasterVolumeLevelScalar(out float level);
-            int SetChannelVolumeLevel(uint c, float db, ref Guid who);
-            int SetChannelVolumeLevelScalar(uint c, float level, ref Guid who);
-            int GetChannelVolumeLevel(uint c, out float db);
-            int GetChannelVolumeLevelScalar(uint c, out float level);
-            int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid who);
-            int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+            [PreserveSig] int RegisterControlChangeNotify(IntPtr n);
+            [PreserveSig] int UnregisterControlChangeNotify(IntPtr n);
+            [PreserveSig] int GetChannelCount(out uint n);
+            [PreserveSig] int SetMasterVolumeLevel(float db, ref Guid who);
+            [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid who);
+            [PreserveSig] int GetMasterVolumeLevel(out float db);
+            [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+            [PreserveSig] int SetChannelVolumeLevel(uint c, float db, ref Guid who);
+            [PreserveSig] int SetChannelVolumeLevelScalar(uint c, float level, ref Guid who);
+            [PreserveSig] int GetChannelVolumeLevel(uint c, out float db);
+            [PreserveSig] int GetChannelVolumeLevelScalar(uint c, out float level);
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid who);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
         }
 
         static Guid me = Guid.NewGuid();
 
+        // A PC without speakers is asked again only now and then.
+        static bool silent;
+        static int silentAt;
+
         static T Use<T>(Func<IVolume, T> f, T otherwise) {
+            if (silent && unchecked(Environment.TickCount - silentAt) < 5000) return otherwise;
             object list = null, volume = null;
             IDevice device = null;
             try {
                 list = new DeviceList();
-                if (((IDeviceList)list).GetDefaultAudioEndpoint(0, 1, out device) != 0 || device == null) return otherwise;
+                if (((IDeviceList)list).GetDefaultAudioEndpoint(0, 1, out device) != 0 || device == null) { silent = true; silentAt = Environment.TickCount; return otherwise; }
+                silent = false;
                 var id = typeof(IVolume).GUID;
                 if (device.Activate(ref id, 23, IntPtr.Zero, out volume) != 0) return otherwise;
                 return f((IVolume)volume);
@@ -76,6 +82,9 @@ namespace Gimbal {
                 foreach (var o in new[] { volume, device, list }) if (o != null) Marshal.ReleaseComObject(o);
             }
         }
+
+        /// <summary>How loud, and if it is muted, in one question.</summary>
+        public static (double level, bool muted)? Both => Use<(double, bool)?>(v => v.GetMasterVolumeLevelScalar(out var l) == 0 && v.GetMute(out var m) == 0 ? (l, m) : ((double, bool)?)null, null);
 
         public static double? Level {
             get => Use<double?>(v => v.GetMasterVolumeLevelScalar(out var l) == 0 ? l : (double?)null, null);
@@ -275,7 +284,8 @@ namespace Gimbal {
         static int watchers;
         static DispatcherTimer timer;
         static long idle, kernel, user, got, sent;
-        static DateTime netAt;
+        static DateTime netAt, netsAt;
+        static System.Net.NetworkInformation.NetworkInterface[] nets;
 
         public static void Watch(bool on) {
             watchers = Math.Max(0, watchers + (on ? 1 : -1));
@@ -293,7 +303,9 @@ namespace Gimbal {
             if (Native.GlobalMemoryStatusEx(ref m)) Memory = m.dwMemoryLoad / 100.0;
             try {
                 long d = 0, s = 0;
-                foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) {
+                // Which networks there are changes rarely, and asking for the list is the slow part.
+                if (nets == null || (DateTime.UtcNow - netsAt).TotalSeconds > 20 || netsAt > DateTime.UtcNow) { nets = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces(); netsAt = DateTime.UtcNow; }
+                foreach (var n in nets) {
                     if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
                     var st = n.GetIPStatistics();
                     d += st.BytesReceived; s += st.BytesSent;
@@ -301,7 +313,7 @@ namespace Gimbal {
                 var seconds = (DateTime.UtcNow - netAt).TotalSeconds;
                 if (got > 0 && seconds > 0.2 && seconds < 30) { Down = Math.Max(0, (d - got) / seconds); Up = Math.Max(0, (s - sent) / seconds); }
                 got = d; sent = s; netAt = DateTime.UtcNow;
-            } catch { }
+            } catch { nets = null; }
             var p = System.Windows.Forms.SystemInformation.PowerStatus;
             BatteryLevel = p.BatteryChargeStatus.HasFlag(System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) || p.BatteryLifePercent > 1 ? -1 : p.BatteryLifePercent;
             Charging = p.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;

@@ -385,7 +385,7 @@ namespace Gimbal {
         public PadWindow(PadEngine engine) : base(true, true) {
             var s = Math.Min(1.6, Math.Max(0.6, Store.Now.Pad.Scale));
             View = new PadView(engine) { Width = 420 * s, Height = 262 * s };
-            Content = new System.Windows.Controls.Border { Padding = new Thickness(26), Child = new Glass(View, 30 * s, 0) { Effect = Glass.Shadow() } };
+            Content = new System.Windows.Controls.Border { Padding = new Thickness(26), Child = Glass.Lift(new Glass(View, 30 * s, 0)) };
             SizeToContent = SizeToContent.WidthAndHeight;
             Opacity = 0;
         }

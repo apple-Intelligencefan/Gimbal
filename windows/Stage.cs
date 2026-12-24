@@ -59,7 +59,7 @@ namespace Gimbal {
             place = p;
             var a = SystemParameters.WorkArea;
             var card = Gadget.Find(p.Gadget).Make().As(p.Size);
-            Content = new Border { Padding = new Thickness(14), Child = new Glass(card, 24) { Effect = Glass.Shadow() } };
+            Content = new Border { Padding = new Thickness(14), Child = Glass.Lift(new Glass(card, 24)) };
             SizeToContent = SizeToContent.WidthAndHeight;
             // A widget that would be off the screen comes back to its edge.
             Left = a.Left + Math.Max(0, Math.Min(p.X, a.Width - 150)) - 14;
@@ -160,10 +160,17 @@ namespace Gimbal {
             Line();
         }
 
-        void Put(FrameworkElement e) {
+        Glass shown;
+        FrameworkElement Hang(Glass g) {
+            shown = g;
+            var e = Glass.Lift(g);
             e.Margin = new Thickness(10, 5, 10, 26);
-            e.Effect = Glass.Shadow();
             holder.Child = e;
+            return e;
+        }
+
+        void Put(Glass g) {
+            var e = Hang(g);
             if (!Store.Now.Motion) return;
             var grow = new ScaleTransform(0.94, 0.9);
             e.RenderTransformOrigin = new Point(0.5, 0);
@@ -191,8 +198,9 @@ namespace Gimbal {
             var plugged = p.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
             if (plugged != power) { power = plugged; if (s.Power) Sign(plugged ? "\uE83E" : "\uE83F", plugged ? "Charging" : "On Battery", p.BatteryLifePercent <= 1 ? p.BatteryLifePercent : (double?)null); }
             if (s.Volume) {
-                double v = Math.Round(Sound.Level ?? 0, 2);
-                var m = Sound.Muted;
+                var both = Sound.Both;
+                double v = Math.Round(both?.level ?? 0, 2);
+                var m = both?.muted ?? false;
                 if (volume >= 0 && (Math.Abs(v - volume) > 0.004 || m != muted)) Sign(m ? "\uE74F" : "\uE767", m ? "Muted" : Math.Round(v * 100) + "%", m ? 0 : v);
                 volume = v; muted = m;
             }
@@ -208,7 +216,7 @@ namespace Gimbal {
             row.VerticalAlignment = VerticalAlignment.Center;
             var g = new Glass(row, 17, 0, 0.96) { Width = 260, Height = 34 };
             // The next step of the same change replaces the picture without moving.
-            if (holder.Child is Glass old && old.Width == 260) { g.Margin = old.Margin; g.Effect = Glass.Shadow(); holder.Child = g; } else Put(g);
+            if (shown != null && shown.Width == 260) Hang(g); else Put(g);
             signOff?.Stop();
             signOff = Ui.After(1.4, () => { if (sign && !open) Shut(); });
         }
@@ -343,7 +351,7 @@ namespace Gimbal {
             Width = a.Width; Height = Set.Size * 1.75 + 60;
             Left = a.Left; Top = a.Bottom - Height;
             Content = plate;
-            plate.Child = new Glass(row, 20, 7) { Effect = Glass.Shadow() };
+            plate.Child = Glass.Lift(new Glass(row, 20, 7));
             plate.Margin = new Thickness(0, 0, 0, 8);
             Fill();
             plate.MouseMove += (s, e) => Swell(e.GetPosition(row).X);
@@ -414,7 +422,7 @@ namespace Gimbal {
             var b = new Button { Content = holder, Style = (Style)FindResource("Bare"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Bottom, Focusable = false };
             System.Windows.Automation.AutomationProperties.SetName(b, g.Title);
             var card = new System.Windows.Controls.Primitives.Popup { AllowsTransparency = true, PlacementTarget = holder, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, StaysOpen = false, VerticalOffset = -8, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade };
-            b.Click += (s, e) => { card.Child = new Border { Padding = new Thickness(14), Child = new Glass(g.Make().As(g.Best), 22, 14, 0.97) { Effect = Glass.Shadow() } }; card.IsOpen = true; };
+            b.Click += (s, e) => { card.Child = new Border { Padding = new Thickness(14), Child = Glass.Lift(new Glass(g.Make().As(g.Best), 22, 14, 0.97)) }; card.IsOpen = true; };
             card.Closed += (s, e) => card.Child = null;
             void Say() => text.Text = Glance.Of(g.Id);
             Say();

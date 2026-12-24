@@ -129,6 +129,51 @@ expect(Double(right) / Double(total) > 0.93, "recognizes sloppy shapes (\(right)
 expect(wrong == 0, "never runs the wrong shape (\(wrong) of \(total))")
 expect(Recognizer.match([Pt(x: 0, y: 0), Pt(x: 0, y: 0)], templates, strictness: 0) == nil, "ignores a tap")
 
+// Circles the way a finger makes them: oval, crooked, from anywhere, not quite closed or too far, getting bigger or smaller
+var circles = 0, notCircles = 0
+let tries = 300
+func roll(_ a: Double, _ b: Double) -> Double { Double.random(in: a...b, using: &dice) }
+for _ in 0..<tries {
+    let turns = roll(0.86, 1.18) * (Bool.random(using: &dice) ? 1 : -1), start = roll(0, 6.28), flat = roll(0.6, 1), tilt = roll(0, 3.14)
+    let grow = roll(-0.16, 0.16), size = roll(0.15, 0.4), steps = Int(roll(24, 100))
+    let stroke = (0...steps).map { i -> Pt in
+        let part = Double(i) / Double(steps), angle = start + part * turns * 2 * .pi, far = size * (1 + grow * (part - 0.5))
+        let x = far * cos(angle), y = far * sin(angle) * flat
+        return Pt(x: x * cos(tilt) - y * sin(tilt) + roll(-0.002, 0.002), y: x * sin(tilt) + y * cos(tilt) + roll(-0.002, 0.002))
+    }
+    if let match = Recognizer.match(stroke, templates, strictness: 0.5) { if match.shape.name == "Circle" { circles += 1 } else { notCircles += 1 } }
+}
+print("  \(circles) of \(tries) circles like a finger makes them")
+expect(Double(circles) / Double(tries) > 0.92, "recognizes a circle that is not perfect (\(circles) of \(tries))")
+expect(notCircles <= 2, "and does not take it for something else (\(notCircles))")
+
+// Corners that are cut off and legs that are longer or shorter
+var bent = 0, bents = 0, bentWrong = 0
+for (name, corners) in [("Check", [(0.1, 0.45), (0.35, 0.15), (0.9, 0.9)]), ("Peak", [(0.1, 0.1), (0.5, 0.9), (0.9, 0.1)]),
+                        ("Corner", [(0.2, 0.9), (0.2, 0.1), (0.8, 0.1)]), ("Zigzag", [(0.1, 0.9), (0.9, 0.9), (0.1, 0.1), (0.9, 0.1)])] {
+    for _ in 0..<80 {
+        let wide = roll(0.7, 1.4)
+        let moved = corners.map { ($0.0 * wide + roll(-0.09, 0.09), $0.1 + roll(-0.09, 0.09)) }
+        var stroke: [Pt] = []
+        for i in 1..<moved.count {
+            for step in 0..<20 {
+                let t = Double(step) / 20
+                stroke.append(Pt(x: moved[i - 1].0 + (moved[i].0 - moved[i - 1].0) * t, y: moved[i - 1].1 + (moved[i].1 - moved[i - 1].1) * t))
+            }
+        }
+        for _ in 0..<3 {
+            let was = stroke
+            for i in 1..<(was.count - 1) { stroke[i] = Pt(x: (was[i - 1].x + was[i].x + was[i + 1].x) / 3, y: (was[i - 1].y + was[i].y + was[i + 1].y) / 3) }
+        }
+        bents += 1
+        if let match = Recognizer.match(stroke, templates, strictness: 0.5) { if match.shape.name == name { bent += 1 } else { bentWrong += 1 } }
+    }
+}
+expect(Double(bent) / Double(bents) > 0.95 && bentWrong <= 2, "recognizes crooked corners (\(bent) of \(bents), \(bentWrong) wrong)")
+let hardest = Date()
+_ = Recognizer.match(shapes[0].samples[0], templates, strictness: 0.5)
+expect(Date().timeIntervalSince(hardest) < 0.05, "and does it in a moment")
+
 // Test Mode
 let plan = TestPlan.steps(Config(), all: true)
 expect(Set(plan.map { $0.id }).count == plan.count, "every test step has its own name")

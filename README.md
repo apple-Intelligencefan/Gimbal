@@ -37,6 +37,8 @@ Every app has its own tab with its own settings, and its own switch.
 <p align="center"><img src="docs/widgets.jpg" width="820" alt="Desktop widgets"></p>
 <p align="center"><img src="docs/notch.jpg" width="560" alt="The open notch with a timer"></p>
 
+<p align="center"><img src="docs/windows.jpg" width="640" alt="The Dock, notch and widgets on Windows 11"></p>
+
 ### Cargo
 
 Hold ⌘ and press on a row, and the choice glides down slowly by itself until you let go. You set the speed. Nothing goes away before you saw the list, and everything goes to the Trash.

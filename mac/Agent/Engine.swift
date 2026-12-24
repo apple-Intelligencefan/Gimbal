@@ -478,6 +478,7 @@ final class Engine {
         stroke = []
         guard let match = Recognizer.match(real, templates, strictness: config.feel.strictness) else {
             Reporter.say("nomatch")
+            Misses.keep(real)
             display.flash("No Match", symbol: "questionmark", good: false)
             return
         }

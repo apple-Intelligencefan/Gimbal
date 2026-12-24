@@ -69,6 +69,20 @@ namespace Gimbal {
                 }
             }
             said.AppendLine("  " + right + " of " + all + " sloppy shapes recognized");
+            // Circles the way a finger makes them: oval, crooked, from anywhere, not quite closed or too far.
+            double Roll(double a, double b) => a + (b - a) * random.NextDouble();
+            int round = 0, other = 0;
+            for (var n = 0; n < 200; n++) {
+                double turns = Roll(0.86, 1.18) * (n % 2 == 0 ? 1 : -1), start = Roll(0, 6.28), flat = Roll(0.6, 1), tilt = Roll(0, 3.14), grow = Roll(-0.16, 0.16), size = Roll(0.15, 0.4);
+                var steps = (int)Roll(24, 100);
+                var hit = Recognizer.Match(Enumerable.Range(0, steps + 1).Select(i => {
+                    double part = (double)i / steps, angle = start + part * turns * 2 * Math.PI, far = size * (1 + grow * (part - 0.5)), x = far * Math.Cos(angle), y = far * Math.Sin(angle) * flat;
+                    return new Pt(x * Math.Cos(tilt) - y * Math.Sin(tilt) + Roll(-0.002, 0.002), x * Math.Sin(tilt) + y * Math.Cos(tilt) + Roll(-0.002, 0.002));
+                }).ToList(), templates, 0.5);
+                if (hit?.Name == "Circle") round++; else if (hit != null) other++;
+            }
+            said.AppendLine("  " + round + " of 200 circles like a finger makes them");
+            Expect(round >= 184 && other <= 2, "recognizes a circle that is not perfect (" + round + ", " + other + " wrong)");
             Expect(right >= all * 0.97, "recognizes sloppy shapes");
             var noise = Enumerable.Range(0, 60).Select(i => new Pt(random.NextDouble(), random.NextDouble())).ToList();
             Expect(Recognizer.Match(noise, templates, 0.5) == null, "scribbles are nothing");
@@ -195,6 +209,17 @@ namespace Gimbal {
             Store.Now.Motion = false;
             Store.Now.Choices.Todo = new List<TodoItem> { new TodoItem { Text = "Print the topper", Done = true }, new TodoItem { Text = "Pack for the trip" }, new TodoItem { Text = "Call Sam" } };
             Store.Now.Choices.Note = "Launch window opens at 21:40.";
+            // Made-up numbers, never those of this PC.
+            AI.Now = AI.Demo();
+            Music.Pretend(new Music.Track { Title = "Night Launch", Artist = "The Example Band", Playing = true, MaySeek = true, Length = 214, At = 82 });
+            Pulse.Cpu = 0.34; Pulse.Memory = 0.58; Pulse.Down = 4.2e6; Pulse.Up = 3.1e5; Pulse.BatteryLevel = 0.76; Pulse.DiskFree = 312e9; Pulse.DiskAll = 1e12;
+            for (var i = 0; i < 80; i++) { Pulse.CpuPast.Add(0.3 + 0.22 * Math.Sin(i / 5.0) + 0.1 * Math.Sin(i / 1.7)); Pulse.DownPast.Add(2.5e6 + 2.2e6 * Math.Sin(i / 7.0)); }
+            foreach (var id in new[] { "trackpad", "dock", "notch", "widgets" }) { Store.Now.Added.Add(id); Store.Now.On.Add(id); }
+            var first = new Launcher();
+            first.Open("apps");
+            Save(dir, "page-first", (FrameworkElement)first.Content, 1180, 800);
+            first.Close();
+            Store.Now.Added.Clear(); Store.Now.On.Clear();
             foreach (var p in PartInfo.All) { Store.Now.Added.Add(p.Id); Store.Now.On.Add(p.Id); }
             foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about" }) {
                 var w = new Launcher();
@@ -212,6 +237,9 @@ namespace Gimbal {
             var wide = new WrapPanel { Width = 1160 };
             foreach (var g in Gadget.All) { var e = Widget(g, "medium"); e.Width = 356; e.Height = 170; e.Margin = new Thickness(12); wide.Children.Add(e); }
             Save(dir, "widgets-medium", wide, 1160, 2100);
+            var tall = new WrapPanel { Width = 1160 };
+            foreach (var g in Gadget.All.Where(g => g.Best == "large" || g.Id == "claude" || g.Id == "calendar" || g.Id == "activity")) { var e = Widget(g, "large"); e.Width = e.Height = 350; e.Margin = new Thickness(12); tall.Children.Add(e); }
+            Save(dir, "widgets-large", tall, 1160, 760);
             var pad = new PadEngine(Store.Now.Pad);
             Save(dir, "pad", new PadView(pad) { Width = 420, Height = 262 }, 460, 300);
             var walls = new WrapPanel { Width = 1000 };

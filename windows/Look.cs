@@ -96,6 +96,8 @@ namespace Gimbal {
             return p;
         }
 
+        public static T Middle<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Center; return e; }
+
         /// <summary>Something on the left that may shrink, something on the right that keeps its size.</summary>
         public static Grid Ends(UIElement left, UIElement right, double gap = 12) {
             var g = new Grid();
@@ -176,6 +178,16 @@ namespace Gimbal {
             Child = child, Padding = new Thickness(pad), CornerRadius = new CornerRadius(16), Background = B(Raised, 0.72), BorderBrush = B(Colors.White, 0.07), BorderThickness = new Thickness(1),
         };
 
+        /// <summary>Cards beside each other that share the width, as many as fit.</summary>
+        public sealed class Tiles : System.Windows.Controls.Primitives.UniformGrid {
+            readonly double least;
+            public Tiles(double least) { this.least = least; VerticalAlignment = VerticalAlignment.Top; }
+            protected override Size MeasureOverride(Size room) {
+                if (!double.IsInfinity(room.Width)) Columns = Math.Max(1, (int)(room.Width / least));
+                return base.MeasureOverride(room);
+            }
+        }
+
         public static FrameworkElement Section(string title, params UIElement[] rows) {
             var head = Text(title, 12, true, Muted);
             return At(Column(8, At(head, 4), Plate(Column(0, rows))), 0, 0, 0, 18);
@@ -209,11 +221,10 @@ namespace Gimbal {
   <Style x:Key='Bare' TargetType='Button' BasedOn='{StaticResource Base}'><Setter Property='Padding' Value='0'/><Setter Property='Background' Value='Transparent'/><Setter Property='BorderBrush' Value='Transparent'/><Setter Property='HorizontalAlignment' Value='Stretch'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border x:Name='b' CornerRadius='10' Background='Transparent' Padding='{TemplateBinding Padding}'><ContentPresenter/></Border>
       <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Background' Value='#14FFFFFF'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-  <Style x:Key='Side' TargetType='RadioButton'>
+  <Style x:Key='Side' TargetType='Button'>
     <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource Ring}'/><Setter Property='Margin' Value='0,1'/>
-    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'><Border x:Name='b' CornerRadius='10' Padding='11,8' Background='Transparent'><ContentPresenter/></Border>
-      <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Background' Value='#12FFFFFF'/></Trigger>
-      <Trigger Property='IsChecked' Value='True'><Setter TargetName='b' Property='Background' Value='{DynamicResource HotSoft}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border CornerRadius='10' Background='{TemplateBinding Background}'><Border x:Name='b' CornerRadius='10' Padding='11,8' Background='Transparent'><ContentPresenter/></Border></Border>
+      <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Background' Value='#12FFFFFF'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key='Switch' TargetType='ToggleButton'>
     <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource Ring}'/><Setter Property='VerticalAlignment' Value='Center'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ToggleButton'>
@@ -332,10 +343,15 @@ namespace Gimbal {
             return b;
         }
 
-        public static Effect Shadow() {
-            var s = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 7, Direction = 270, Opacity = 0.42, Color = Colors.Black, RenderingBias = RenderingBias.Performance };
-            s.Freeze();
-            return s;
+        /// <summary>The glass with a soft shadow below it. The shadow is kept as a picture of its own, so a clock that ticks on the glass never draws it again.</summary>
+        public static Grid Lift(Glass g) {
+            var soft = new BlurEffect { Radius = 26, RenderingBias = RenderingBias.Performance };
+            soft.Freeze();
+            var shape = new Border { CornerRadius = g.CornerRadius, Background = Brushes.Black, Opacity = 0.42, Margin = new Thickness(0, 7, 0, -7), Effect = soft };
+            var all = new Grid();
+            all.Children.Add(new Border { Child = shape, IsHitTestVisible = false, CacheMode = new BitmapCache() });
+            all.Children.Add(g);
+            return all;
         }
     }
 

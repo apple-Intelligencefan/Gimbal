@@ -118,10 +118,11 @@ namespace Gimbal {
         }
 
         /// <summary>The windows a person would call a window: visible, with a name, not a helper.</summary>
+        static readonly uint Me = (uint)Process.GetCurrentProcess().Id;
         public static List<IntPtr> Windows() {
             var list = new List<IntPtr>();
             var shell = GetShellWindow();
-            var me = (uint)Process.GetCurrentProcess().Id;
+            var me = Me;
             EnumWindows((w, _) => {
                 if (w == shell || !IsWindowVisible(w)) return true;
                 GetWindowThreadProcessId(w, out var owner);

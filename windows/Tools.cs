@@ -227,12 +227,17 @@ namespace Gimbal {
             if (!Store.Now.Clips.OnDisk || Store.ReadOnly) return;
             try {
                 var plain = Encoding.UTF8.GetBytes(Store.Json.Serialize(All.Where(c => c.Text != null).Select(c => new Row { T = c.Text, P = c.Pin, F = c.From }).ToList()));
-                File.WriteAllBytes(Disk, Lock.Close(plain));
+                var box = Lock.Close(plain);
+                if (box == null) { Log.Say("Clipboard on disk: Windows could not lock it, so nothing was written."); return; }
+                File.WriteAllBytes(Disk, box);
             } catch (Exception e) { Log.Say("Clipboard on disk: " + e.Message); }
         }
         static void Load() {
             if (!Store.Now.Clips.OnDisk || !File.Exists(Disk) || All.Count > 0) return;
-            try { foreach (var r in Store.Json.Deserialize<List<Row>>(Encoding.UTF8.GetString(Lock.Open(File.ReadAllBytes(Disk))))) All.Add(new Clip { Text = r.T, Pin = r.P, From = r.F ?? "" }); } catch (Exception e) { Log.Say("Clipboard on disk: " + e.Message); }
+            try {
+                var plain = Lock.Open(File.ReadAllBytes(Disk));
+                if (plain == null) { Log.Say("Clipboard on disk: Windows could not open it."); return; }
+                foreach (var r in Store.Json.Deserialize<List<Row>>(Encoding.UTF8.GetString(plain))) All.Add(new Clip { Text = r.T, Pin = r.P, From = r.F ?? "" }); } catch (Exception e) { Log.Say("Clipboard on disk: " + e.Message); }
         }
     }
 
@@ -242,12 +247,13 @@ namespace Gimbal {
         [DllImport("crypt32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CryptProtectData(ref Blob i, string name, IntPtr salt, IntPtr a, IntPtr b, int flags, out Blob o);
         [DllImport("crypt32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CryptUnprotectData(ref Blob i, IntPtr name, IntPtr salt, IntPtr a, IntPtr b, int flags, out Blob o);
         [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
+        /// <summary>Nothing when Windows cannot do it, such as with a file that is broken or came from another PC.</summary>
         static byte[] Work(byte[] data, bool close) {
             var i = new Blob { Size = data.Length, Data = Marshal.AllocHGlobal(Math.Max(1, data.Length)) };
             try {
                 Marshal.Copy(data, 0, i.Data, data.Length);
                 Blob o;
-                if (!(close ? CryptProtectData(ref i, "Gimbal", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out o) : CryptUnprotectData(ref i, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out o))) throw new InvalidOperationException("Windows could not lock or open it.");
+                if (!(close ? CryptProtectData(ref i, "Gimbal", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out o) : CryptUnprotectData(ref i, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out o))) return null;
                 var r = new byte[o.Size];
                 Marshal.Copy(o.Data, r, 0, o.Size);
                 LocalFree(o.Data);
@@ -280,7 +286,7 @@ namespace Gimbal {
             DockPanel.SetDock(find, System.Windows.Controls.Dock.Top);
             DockPanel.SetDock(foot, System.Windows.Controls.Dock.Bottom);
             p.Children.Add(find); p.Children.Add(foot); p.Children.Add(scroll);
-            Content = new Border { Padding = new Thickness(20), Child = new Glass(p, 24, 16, 0.97) { Effect = Glass.Shadow() } };
+            Content = new Border { Padding = new Thickness(20), Child = Glass.Lift(new Glass(p, 24, 16, 0.97)) };
             PreviewKeyDown += Key;
             Deactivated += (s, e) => { if (!leaving) { leaving = true; Close(); } };
             Closing += (s, e) => leaving = true;

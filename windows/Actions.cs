@@ -20,10 +20,10 @@ namespace Gimbal {
             I("playPause", "Play Or Pause", "\uE768", "Music And Sound", "play"),
             I("nextTrack", "Next Track", "\uE893", "Music And Sound", "next"),
             I("previousTrack", "Previous Track", "\uE892", "Music And Sound", "previous"),
-            I("skipBack5", "Back 5 Seconds", "\uED3C", "Music And Sound", null, -5),
-            I("skipBack10", "Back 10 Seconds", "\uED3C", "Music And Sound", null, -10),
-            I("skipAhead5", "Forward 5 Seconds", "\uED3D", "Music And Sound", null, 5),
-            I("skipAhead10", "Forward 10 Seconds", "\uED3D", "Music And Sound", null, 10),
+            I("skipBack5", "Back 5 Seconds", "\uE7A7", "Music And Sound", null, -5),
+            I("skipBack10", "Back 10 Seconds", "\uE7A7", "Music And Sound", null, -10),
+            I("skipAhead5", "Forward 5 Seconds", "\uE7A6", "Music And Sound", null, 5),
+            I("skipAhead10", "Forward 10 Seconds", "\uE7A6", "Music And Sound", null, 10),
             I("mute", "Mute", "\uE74F", "Music And Sound", "mute"),
             I("volumeUp", "Volume Up", "\uE995", "Music And Sound", "louder"),
             I("volumeDown", "Volume Down", "\uE993", "Music And Sound", "quieter"),
@@ -118,7 +118,7 @@ namespace Gimbal {
         public static readonly (string id, string title, string glyph, double step)[] All = {
             ("off", "Off", "\uE894", 0), ("volume", "Volume", "\uE767", 0), ("brightness", "Brightness", "\uE706", 0), ("scroll", "Scroll", "\uE8CB", 0),
             ("zoom", "Zoom", "\uE8A3", 0.06), ("apps", "Switch Apps", "\uE8AB", 0.08), ("tabs", "Switch Tabs", "\uE7C4", 0.08), ("desktops", "Switch Desktops", "\uE7F4", 0.17),
-            ("undo", "Undo And Redo", "\uE7A7", 0.07), ("seek", "Skip In Music Or Video", "\uED3D", 0.05), ("custom", "Two Actions Of Your Own", "\uE713", 0.07),
+            ("undo", "Undo And Redo", "\uE7A7", 0.07), ("seek", "Skip In Music Or Video", "\uE7A6", 0.05), ("custom", "Two Actions Of Your Own", "\uE713", 0.07),
         };
         public static (string id, string title, string glyph, double step) Of(string id) => All.FirstOrDefault(s => s.id == id) is var f && f.id != null ? f : All[0];
     }

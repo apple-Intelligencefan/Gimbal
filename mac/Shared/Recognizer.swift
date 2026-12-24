@@ -1,7 +1,7 @@
 import Foundation
 
 /// Compares one stroke with the shapes the user taught the app.
-/// The direction of a stroke matters, the place and size do not.
+/// The direction of a stroke matters, the place and size do not. Drawn a bit crooked, oval or not quite closed is fine.
 enum Recognizer {
     static let count = 48
 
@@ -10,10 +10,22 @@ enum Recognizer {
         let strokes: [Prepared]
     }
 
-    struct Prepared {
+    /// One way to look at a stroke: in the middle, one unit big.
+    struct Form {
         let points: [Pt]
         let headings: [Pt]
         let length: Double
+        /// How squeezed it was before it was evened out. 1 is not at all.
+        var thin = 1.0
+    }
+
+    struct Prepared {
+        let plain: Form
+        /// The same without being squeezed, so a wide peak and a narrow peak are both a peak.
+        let even: Form?
+        /// The part that goes round, evened out and with the last gap closed, so an oval is a circle too.
+        let loop: Form?
+        /// A shape that ends where it started may be drawn from any point and either way round.
         let closed: Bool
     }
 
@@ -65,17 +77,74 @@ enum Recognizer {
     static func prepare(_ raw: [Pt]) -> Prepared? {
         guard raw.count > 3, length(raw) > 0.01 else { return nil }
         let pts = calm(resample(raw))
+        let size = box(pts)
+        guard max(size.x, size.y) > 0.001, pts.count == count else { return nil }
+        let plain = form(pts, closed: false)
+        let round = loop(pts).flatMap { even($0) }.map { form($0.points, closed: true, thin: $0.thin) }
+        let ends = hypot(plain.points[0].x - plain.points[count - 1].x, plain.points[0].y - plain.points[count - 1].y)
+        return Prepared(
+            plain: plain, even: even(pts).map { form($0.points, closed: false, thin: $0.thin) },
+            loop: round, closed: round != nil && ends < 0.3)
+    }
+
+    private static func box(_ pts: [Pt]) -> Pt {
         let xs = pts.map { $0.x }, ys = pts.map { $0.y }
-        let w = (xs.max() ?? 0) - (xs.min() ?? 0)
-        let h = (ys.max() ?? 0) - (ys.min() ?? 0)
-        let size = max(w, h)
-        guard size > 0.001, pts.count == count else { return nil }
-        let cx = xs.reduce(0, +) / Double(count)
-        let cy = ys.reduce(0, +) / Double(count)
-        let norm = pts.map { Pt(x: ($0.x - cx) / size, y: ($0.y - cy) / size) }
-        let ends = hypot(norm[0].x - norm[count - 1].x, norm[0].y - norm[count - 1].y)
-        let closed = ends < 0.3 && min(w, h) / size > 0.45
-        return Prepared(points: norm, headings: headings(norm, closed), length: length(norm), closed: closed)
+        return Pt(x: (xs.max() ?? 0) - (xs.min() ?? 0), y: (ys.max() ?? 0) - (ys.min() ?? 0))
+    }
+
+    private static func middle(_ pts: [Pt]) -> Pt {
+        let sum = pts.reduce(Pt(x: 0, y: 0)) { Pt(x: $0.x + $1.x, y: $0.y + $1.y) }
+        return Pt(x: sum.x / Double(pts.count), y: sum.y / Double(pts.count))
+    }
+
+    private static func form(_ pts: [Pt], closed: Bool, thin: Double = 1) -> Form {
+        let wide = box(pts), c = middle(pts), size = max(wide.x, wide.y, 0.000001)
+        let norm = pts.map { Pt(x: ($0.x - c.x) / size, y: ($0.y - c.y) / size) }
+        let last = closed ? hypot(norm[0].x - norm[count - 1].x, norm[0].y - norm[count - 1].y) : 0
+        return Form(points: norm, headings: headings(norm, closed), length: length(norm) + last, thin: thin)
+    }
+
+    /// Makes an oval round and a squeezed shape as wide as it is high, without turning it.
+    /// Not for lines: stretched far enough, everything looks like something.
+    private static func even(_ pts: [Pt]) -> (points: [Pt], thin: Double)? {
+        let c = middle(pts)
+        var xx = 0.0, yy = 0.0, xy = 0.0
+        for p in pts {
+            let x = p.x - c.x, y = p.y - c.y
+            xx += x * x
+            yy += y * y
+            xy += x * y
+        }
+        let half = (xx + yy) / 2, reach = hypot((xx - yy) / 2, xy)
+        let thin = (max(half - reach, 0) / max(half + reach, 0.000000001)).squareRoot()
+        guard thin >= 0.25 else { return nil }
+        let angle = 0.5 * atan2(2 * xy, xx - yy), k = cos(angle), s = sin(angle), more = 1 / thin - 1
+        let out = pts.map { p -> Pt in
+            let x = p.x - c.x, y = p.y - c.y, across = (y * k - x * s) * more
+            return Pt(x: x - s * across, y: y + k * across)
+        }
+        return (out, thin)
+    }
+
+    /// The part of a stroke that goes round, without the tail of a finger that went too far. Nobody ends exactly where they began.
+    private static func loop(_ pts: [Pt]) -> [Pt]? {
+        let wide = box(pts), size = max(wide.x, wide.y)
+        guard min(wide.x, wide.y) / size >= 0.28 else { return nil }
+        let tail = Int(Double(count) * 0.22)
+        var best = Double.infinity, from = 0, to = count - 1
+        for i in 0...tail {
+            for j in (count - 1 - tail + i)...(count - 1) {
+                let far = hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) / size + 0.02 * Double(i + count - 1 - j)
+                if far < best {
+                    best = far
+                    from = i
+                    to = j
+                }
+            }
+        }
+        guard hypot(pts[from].x - pts[to].x, pts[from].y - pts[to].y) / size <= 0.65 else { return nil }
+        let round = Array(resample(Array(pts[from...to]) + [pts[from]], count + 1).prefix(count))
+        return round.count == count ? round : nil
     }
 
     /// Takes the trembling out of a stroke. The first and last point stay where they are.
@@ -106,19 +175,29 @@ enum Recognizer {
         }
     }
 
-    /// 1 is the same stroke, 0 is nothing like it.
+    /// 1 is the same stroke, 0 is nothing like it. `b` is the shape, `a` is what was drawn.
     static func score(_ a: Prepared, _ b: Prepared) -> Double {
-        if a.closed != b.closed { return 0 }
+        // Squeezed another way costs a little.
+        func odd(_ x: Form, _ y: Form) -> Double { 0.06 * abs(log(x.thin / y.thin)) }
+        if b.closed, let shape = b.loop {
+            guard let mine = a.loop else { return 0 }
+            return max(0, compare(mine, shape, closed: true) - odd(mine, shape))
+        }
+        let plain = compare(a.plain, b.plain, closed: false)
+        guard let mine = a.even, let shape = b.even else { return plain }
+        return max(plain, compare(mine, shape, closed: false) - odd(mine, shape))
+    }
+
+    private static func compare(_ a: Form, _ b: Form, closed: Bool) -> Double {
         // A straight line has to be really straight. A long, winding shape gets more room.
         let ratio = min(a.length, b.length) / max(a.length, b.length)
-        if ratio < (min(a.length, b.length) < 1.3 ? 0.92 : 0.68) { return 0 }
+        if ratio < (b.length < 1.1 ? 0.92 : 0.6) { return 0 }
         var best = Double.infinity
         for degrees in stride(from: -14.0, through: 14.0, by: 7.0) {
             let angle = degrees * .pi / 180
             let turned = rotate(a.points, angle)
             let ways = rotate(a.headings, angle)
-            if a.closed {
-                // A closed shape may start anywhere and go either way round.
+            if closed {
                 let backPoints = Array(turned.reversed())
                 let backWays = ways.reversed().map { Pt(x: -$0.x, y: -$0.y) }
                 for shift in stride(from: 0, to: count, by: 2) {
@@ -126,7 +205,7 @@ enum Recognizer {
                     best = min(best, distance(backPoints, backWays, b, shift, best))
                 }
             } else {
-                best = min(best, distance(turned, ways, b, 0, best))
+                best = min(best, bend(turned, ways, b))
             }
         }
         return max(0, 1 - best / (0.32 + 0.10 * min(b.length, 4)))
@@ -140,7 +219,7 @@ enum Recognizer {
             ranked.append(Match(shape: template.shape, score: top))
         }
         ranked.sort { $0.score > $1.score }
-        guard let first = ranked.first, first.score >= 0.70 + 0.16 * strictness else { return nil }
+        guard let first = ranked.first, first.score >= 0.75 + 0.16 * strictness else { return nil }
         // When two shapes are nearly as likely, do nothing instead of guessing.
         if ranked.count > 1 && first.score - ranked[1].score < 0.03 + 0.05 * strictness { return nil }
         return first
@@ -151,7 +230,7 @@ enum Recognizer {
         let mine = samples.compactMap { prepare($0) }
         for template in templates(shapes) {
             for a in mine {
-                for b in template.strokes where score(a, b) > 0.72 { return template.shape }
+                for b in template.strokes where score(a, b) > 0.80 { return template.shape }
             }
         }
         return nil
@@ -163,17 +242,46 @@ enum Recognizer {
         return pts.map { Pt(x: $0.x * c - $0.y * s, y: $0.x * s + $0.y * c) }
     }
 
-    /// How far apart two strokes are, in place and in heading. Gives up early past the limit.
-    private static func distance(_ pts: [Pt], _ ways: [Pt], _ b: Prepared, _ shift: Int, _ limit: Double) -> Double {
+    /// How far apart two points are, in place and in heading.
+    @inline(__always)
+    private static func apart(_ p: Pt, _ u: Pt, _ q: Pt, _ v: Pt) -> Double {
+        let x = p.x - q.x, y = p.y - q.y
+        return (x * x + y * y).squareRoot() + 0.16 * (1 - (u.x * v.x + u.y * v.y))
+    }
+
+    /// Point by point. Gives up early past the limit.
+    private static func distance(_ pts: [Pt], _ ways: [Pt], _ b: Form, _ shift: Int, _ limit: Double) -> Double {
         let stop = limit * Double(count)
         var sum = 0.0
         for i in 0..<count {
             let k = (i + shift) % count
-            let p = pts[k], q = b.points[i], u = ways[k], v = b.headings[i]
-            sum += hypot(p.x - q.x, p.y - q.y) + 0.16 * (1 - (u.x * v.x + u.y * v.y))
+            sum += apart(pts[k], ways[k], b.points[i], b.headings[i])
             if sum > stop { return .infinity }
         }
         return sum / Double(count)
+    }
+
+    /// The same, but a corner may come a bit earlier or later than in the shape.
+    private static func bend(_ pts: [Pt], _ ways: [Pt], _ b: Form) -> Double {
+        let room = 6
+        var before = [Double](repeating: .infinity, count: count), now = before
+        for i in 0..<count {
+            for k in 0..<count { now[k] = .infinity }
+            for k in max(0, i - room)...min(count - 1, i + room) {
+                let far = apart(pts[k], ways[k], b.points[i], b.headings[i])
+                if i == 0 && k == 0 {
+                    now[0] = 2 * far
+                    continue
+                }
+                var least = Double.infinity
+                if i > 0 { least = before[k] + far }
+                if i > 0 && k > 0 { least = min(least, before[k - 1] + 2 * far) }
+                if k > 0 { least = min(least, now[k - 1] + far) }
+                now[k] = least
+            }
+            swap(&before, &now)
+        }
+        return before[count - 1] / Double(2 * count)
     }
 }
 

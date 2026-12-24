@@ -26,3 +26,17 @@ enum Reporter {
             GB.event, object: nil, userInfo: all, deliverImmediately: true)
     }
 }
+
+/// Only in a build for your own Mac: the last drawings that were not recognized, so its maker can see why. Never in the public one.
+enum Misses {
+    private static let file = Store.folder.appendingPathComponent("misses.txt")
+
+    static func keep(_ stroke: [Pt]) {
+        guard !GB.updateHost.isEmpty, !GB.updateHost.hasPrefix("github:"), !Reporter.testing else { return }
+        let line = Recognizer.resample(stroke).map { String(format: "%.3f,%.3f", $0.x, $0.y) }.joined(separator: " ")
+        DispatchQueue.global(qos: .utility).async {
+            let old = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").suffix(29).map(String.init) ?? []
+            try? (old + [line]).joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        }
+    }
+}

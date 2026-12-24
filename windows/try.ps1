@@ -31,6 +31,7 @@ Say ($run.Count -eq 1) "is running ($($run.Count))"
 # Everything on at once, then see what it costs.
 Get-Process Gimbal -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 1
+New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA "Gimbal") | Out-Null
 $all = "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers"
 @{ Welcomed = $true; Added = $all; On = $all } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA "Gimbal\config.json")
 Start-Process $place -ArgumentList "--quiet"
@@ -43,12 +44,27 @@ if ($p) {
     "  uses {0} MB and {1}% of one processor core" -f [math]::Round($p.WorkingSet64 / 1MB), $use
     Say ($use -lt 8) "uses little while nothing happens"
 }
-# A picture of the desktop with everything on it.
+# A picture of the desktop with everything on it. The Dock hides below other windows, so they go away first.
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Sleep 3
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
 $g = [System.Drawing.Graphics]::FromImage($shot)
 try { $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $shot.Save((Join-Path (Get-Location) "pictures\desktop.png")) } catch { "  no picture of the desktop: $_" }
+
+# What each app costs on its own.
+foreach ($one in $all) {
+    Get-Process Gimbal -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 1
+    @{ Welcomed = $true; Added = @($one); On = @($one) } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA "Gimbal\config.json")
+    Start-Process $place -ArgumentList "--quiet"
+    Start-Sleep 7
+    $p = Get-Process Gimbal -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $p) { Say $false "$one on its own stays open"; continue }
+    $before = $p.TotalProcessorTime.TotalSeconds; Start-Sleep 4; $p.Refresh()
+    "  {0}: {1}% of one processor core" -f $one, [math]::Round(($p.TotalProcessorTime.TotalSeconds - $before) * 25, 2)
+}
 
 # An update: the same program, started the way the updater starts it.
 $copy = Join-Path $env:TEMP "GimbalNew.exe"

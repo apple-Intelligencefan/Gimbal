@@ -109,7 +109,7 @@ namespace Gimbal {
         }
 
         FrameworkElement Apps() {
-            var grid = new WrapPanel { Margin = new Thickness(-7, 0, -7, 0) };
+            var grid = new Look.Tiles(240) { Margin = new Thickness(-7, 0, -7, 0) };
             foreach (var p in PartInfo.All) {
                 var id = p.Id;
                 var added = Store.Now.Added.Contains(id);
@@ -121,7 +121,7 @@ namespace Gimbal {
                 var press = added ? Look.Push("Open", () => Open(id)) : Look.Push("Add", () => { Hub.Switch(id, true); Open(id); }, true);
                 press.HorizontalAlignment = HorizontalAlignment.Left;
                 var card = Look.Plate(Look.Column(9, icon, Look.Text(p.Title, 16, true), line, press));
-                card.Width = 258; card.Margin = new Thickness(7);
+                card.Margin = new Thickness(7);
                 grid.Children.Add(card);
             }
             return Page("Apps", "Add an app and it gets its own tab. What you do not add uses nothing.", grid);
@@ -197,14 +197,14 @@ namespace Gimbal {
                 Look.SwitchRow("Sounds", "A soft tick when something happens.", s.Sounds, v => Do(() => s.Sounds = v)),
                 Look.Row("Place", "Where the pad shows up.", Look.Pick("Place", new[] { ("bottom", "Bottom"), ("center", "Center"), ("top", "Top"), ("pointer", "At The Pointer") }, s.Place, v => Do(() => s.Place = v))),
                 Look.SliderRow("Size", "", s.Scale, 0.7, 1.6, v => Math.Round(v * 100) + "%", v => Do(() => s.Scale = v)));
-            yield return ListOf("Quiet In These Apps", "In these the key does nothing special, for example in a game.", s.QuietApps, "game");
+            yield return ListOf("Quiet In These Apps", "In these the key does nothing special, for example in a game.", s.QuietApps, "App Name");
         }
 
         FrameworkElement ListOf(string title, string line, List<string> list, string hint) {
             var rows = new List<UIElement> { Look.Quiet(line, 12) };
-            foreach (var one in list.ToList()) { var name = one; rows.Add(Look.Ends(Look.Text(name, 13, true), Look.Round("\uE711", "Remove " + name, () => { list.Remove(name); Store.Save(); Draw(); }, 26, 11))); }
+            foreach (var one in list.ToList()) { var name = one; rows.Add(Look.At(Look.Ends(Look.Text(name, 13, true).Middle(), Look.Round("\uE711", "Remove " + name, () => { list.Remove(name); Store.Save(); Draw(); }, 26, 11)), 0, 7)); }
             var typed = "";
-            rows.Add(Look.Line(8, Look.Field(title, "", t => typed = t, 220, hint), Look.Push("Add", () => { if (typed.Trim() != "" && !list.Contains(typed.Trim())) { list.Add(typed.Trim()); Store.Save(); Draw(); } })));
+            rows.Add(Look.At(Look.Line(8, Look.Field(title, "", t => typed = t, 220, hint), Look.Push("Add", () => { if (typed.Trim() != "" && !list.Contains(typed.Trim())) { list.Add(typed.Trim()); Store.Save(); Draw(); } })), 0, 12));
             return Look.Section(title, rows.ToArray());
         }
 
@@ -223,15 +223,17 @@ namespace Gimbal {
                 var path = one;
                 void Move(int by) { if (d.Apps.Count == 0) d.Apps.AddRange(apps); var i = d.Apps.IndexOf(path); var to = i + by; if (i < 0 || to < 0 || to >= d.Apps.Count) return; d.Apps.RemoveAt(i); d.Apps.Insert(to, path); Store.Save(); Draw(); }
                 var name = System.IO.Path.GetFileNameWithoutExtension(path);
-                rows.Add(Look.Ends(Look.Line(10, new Image { Source = AppIcon.Of(path), Width = 24, Height = 24 }, Look.Text(name, 13, true)), Look.Line(4, Look.Round("\uE70E", "Up " + name, () => Move(-1), 26, 10), Look.Round("\uE70D", "Down " + name, () => Move(1), 26, 10), Look.Round("\uE711", "Remove " + name, () => { if (d.Apps.Count == 0) d.Apps.AddRange(apps); d.Apps.Remove(path); Store.Save(); Draw(); }, 26, 10))));
+                rows.Add(Look.At(Look.Ends(Look.Line(10, new Image { Source = AppIcon.Of(path), Width = 24, Height = 24 }, Look.Text(name, 13, true).Middle()), Look.Line(4, Look.Round("\uE70E", "Up " + name, () => Move(-1), 26, 10), Look.Round("\uE70D", "Down " + name, () => Move(1), 26, 10), Look.Round("\uE711", "Remove " + name, () => { if (d.Apps.Count == 0) d.Apps.AddRange(apps); d.Apps.Remove(path); Store.Save(); Draw(); }, 26, 10))), 0, rows.Count == 0 ? 0 : 7));
             }
-            rows.Add(Look.Push("Add An App", () => {
+            var more = Look.Push("Add An App", () => {
                 var o = new Microsoft.Win32.OpenFileDialog { Filter = "Apps|*.lnk;*.exe|Everything|*.*", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
                 if (o.ShowDialog(this) != true) return;
                 if (d.Apps.Count == 0) d.Apps.AddRange(apps);
                 if (!d.Apps.Contains(o.FileName)) d.Apps.Add(o.FileName);
                 Store.Save(); Draw();
-            }));
+            });
+            more.HorizontalAlignment = HorizontalAlignment.Left;
+            rows.Add(Look.At(more, 0, 12));
             yield return Look.Section("Apps", rows.ToArray());
             yield return Chooser("Widgets In The Dock", d.Gadgets);
         }
@@ -265,14 +267,14 @@ namespace Gimbal {
         IEnumerable<UIElement> WidgetPages() {
             yield return Look.Plate(Look.Quiet("Drag a widget on your desktop to move it. Right-click it for another size or to remove it.", 13));
             foreach (var group in Gadget.All.GroupBy(g => g.Group)) {
-                var wrap = new WrapPanel();
+                var wrap = new Look.Tiles(180) { Margin = new Thickness(0, 0, -10, -10) };
                 foreach (var one in group) {
                     var g = one;
                     var add = Look.Push("Add", () => { var p = WidgetPart.Free(g.Best); Store.Now.Widgets.Add(new Placed(g.Id, g.Best, p.X, p.Y)); Store.Save(); }, true);
                     add.HorizontalAlignment = HorizontalAlignment.Left;
                     var line = Look.Quiet(g.Line, 11.5);
                     line.Height = 34;
-                    var card = new Border { Width = 186, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(13), CornerRadius = new CornerRadius(14), Background = Look.B(Colors.White, 0.05), Child = Look.Column(7, Look.Line(8, Look.Glyph(g.Glyph, 15, Look.Hot), Look.Text(g.Title, 13, true)), line, add) };
+                    var card = new Border { Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(13), CornerRadius = new CornerRadius(14), Background = Look.B(Colors.White, 0.05), Child = Look.Column(7, Look.Line(8, Look.Glyph(g.Glyph, 15, Look.Hot), Look.Text(g.Title, 13, true)), line, add) };
                     wrap.Children.Add(card);
                 }
                 yield return Look.Section(group.Key, wrap);
@@ -312,25 +314,25 @@ namespace Gimbal {
             var c = Store.Now.Clips;
             yield return Look.Section("Clipboard",
                 Look.Row("Shortcut", "Opens everything you copied.", new KeyBox("Shortcut", c.Key, k => Do(() => c.Key = k))),
-                Look.SliderRow("Remember", "Pinned things always stay.", c.Keep, 20, 1000, v => Math.Round(v / 10) * 10 + " things", v => Do(() => c.Keep = (int)Math.Round(v / 10) * 10)),
+                Look.SliderRow("Remember", "How many things. Pinned ones always stay.", c.Keep, 20, 1000, v => (Math.Round(v / 10) * 10).ToString(), v => Do(() => c.Keep = (int)Math.Round(v / 10) * 10)),
                 Look.SwitchRow("Pictures", "Also remembers pictures you copy.", c.Pictures, v => Do(() => c.Pictures = v)),
                 Look.SwitchRow("Keep After A Restart", "Texts are saved on this PC, locked with your Windows account.", c.OnDisk, v => { Do(() => c.OnDisk = v); ClipPart.Save(); }),
-                Look.Line(8, Look.Push("Open It", ClipPart.Show, true), Look.Push("Forget Everything", () => { ClipPart.All.RemoveAll(x => !x.Pin); ClipPart.Save(); })));
-            yield return ListOf("Never From These Apps", "Password managers also mark what nobody may keep, and Gimbal listens to that.", c.QuietApps, "name of the app");
+                Look.At(Look.Line(8, Look.Push("Open It", ClipPart.Show, true), Look.Push("Forget Everything", () => { ClipPart.All.RemoveAll(x => !x.Pin); ClipPart.Save(); })), 0, 10));
+            yield return ListOf("Never From These Apps", "Password managers also mark what nobody may keep, and Gimbal listens to that.", c.QuietApps, "App Name");
         }
 
         IEnumerable<UIElement> WallPages() {
             var w = Store.Now.Wall;
             yield return Look.Section("Every Day", Look.SwitchRow("A New One Every Day", "Gimbal chooses.", w.Daily, v => Do(() => w.Daily = v)));
             var colors = new WrapPanel();
-            var grid = new WrapPanel { Margin = new Thickness(-6, 4, -6, 0) };
+            var grid = new Look.Tiles(210) { Margin = new Thickness(-6, 4, -6, 0) };
             var theme = w.Theme;
             void Fill() {
                 grid.Children.Clear();
                 foreach (var one in Walls.Styles) {
                     var style = one;
-                    var shot = new Image { Source = Walls.Paint(style.id, theme, 384, 216), Width = 246, Height = 138, Stretch = Stretch.UniformToFill };
-                    shot.Clip = new RectangleGeometry(new Rect(0, 0, 246, 138), 12, 12);
+                    var shot = new Image { Source = Walls.Paint(style.id, theme, 384, 216), Stretch = Stretch.Uniform };
+                    shot.SizeChanged += (s, e) => shot.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
                     var b = new Button { Style = (Style)Application.Current.FindResource("Bare"), Padding = new Thickness(6), Content = Look.Column(5, shot, Look.Text(style.title, 12, true)) };
                     System.Windows.Automation.AutomationProperties.SetName(b, style.title);
                     b.Click += (s, e) => WallPart.Set(style.id, theme);
@@ -385,7 +387,7 @@ namespace Gimbal {
             return Page("About", "", Look.Plate(me),
                 Look.Section("Updates",
                     Look.SwitchRow("Update By Itself", "Gimbal gets a new version from GitHub and checks that it arrived whole.", c.AutoUpdate, v => Do(() => c.AutoUpdate = v)),
-                    Look.Row("Now", "", Look.Line(10, said, Look.Push("Look For Updates", () => Updater.Look(true))))),
+                    Look.Row("Check Now", "", Look.Line(10, said, Look.Push("Look For Updates", () => Updater.Look(true))))),
                 Look.Section("Gimbal",
                     Look.SwitchRow("Start With Windows", "Without opening this window.", c.StartWithWindows, v => { Do(() => c.StartWithWindows = v); Setup.StartWithWindows(v); }),
                     Look.Line(8, About.Page == "" ? null : Look.Push("Page On GitHub", () => Actions.Open(About.Page)), Look.Push("Show The Log", () => { if (File.Exists(Log.Place)) Process.Start("notepad.exe", "\"" + Log.Place + "\""); }), Look.Push("Quit Gimbal", Hub.Quit))));

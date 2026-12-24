@@ -533,9 +533,10 @@ namespace Gimbal {
             return b;
         }
         protected override void Tick() {
-            if (from == null) { if (word.Text != "Click To Start") { word.Text = "Click To Start"; face.InvalidateVisual(); } return; }
+            if (from == null) { if (word.VerticalAlignment != VerticalAlignment.Bottom) { word.Text = "Click To Start"; word.VerticalAlignment = VerticalAlignment.Bottom; face.InvalidateVisual(); } return; }
             var s = (DateTime.UtcNow - from.Value).TotalSeconds;
             if (s > 64) { from = null; return; }
+            word.VerticalAlignment = VerticalAlignment.Center;
             word.Text = s % 8 < 4 ? "In" : "Out";
             face.InvalidateVisual();
         }
@@ -549,6 +550,7 @@ namespace Gimbal {
         protected override void Wake() { Music.Changed += Fill; Music.Look(); }
         protected override void Sleep() => Music.Changed -= Fill;
         int beat;
+        double drawn = -1;
 
         protected override UIElement Build() {
             title = Look.Text("", 13.5, true);
@@ -568,8 +570,8 @@ namespace Gimbal {
             var skip = Choose.SkipSeconds;
             var keys = Small
                 ? Look.Line(3, Look.Round("\uE892", "Previous", () => Music.Press("previous"), 28, 11), play, Look.Round("\uE893", "Next", () => Music.Press("next"), 28, 11))
-                : Look.Line(5, Look.Round("\uE892", "Previous", () => Music.Press("previous"), 30, 12), Look.Round("\uED3C", "Back " + skip + " Seconds", () => Music.Skip(-skip), 30, 13), play,
-                    Look.Round("\uED3D", "Forward " + skip + " Seconds", () => Music.Skip(skip), 30, 13), Look.Round("\uE893", "Next", () => Music.Press("next"), 30, 12));
+                : Look.Line(5, Look.Round("\uE892", "Previous", () => Music.Press("previous"), 30, 12), Look.Round("\uE7A7", "Back " + skip + " Seconds", () => Music.Skip(-skip), 30, 13), play,
+                    Look.Round("\uE7A6", "Forward " + skip + " Seconds", () => Music.Skip(skip), 30, 13), Look.Round("\uE893", "Next", () => Music.Press("next"), 30, 12));
             foreach (FrameworkElement k in keys.Children) k.VerticalAlignment = VerticalAlignment.Center;
             keys.HorizontalAlignment = HorizontalAlignment.Center;
             if (Small) return Look.Column(3, title, artist, line, Look.At(keys, 0, 4));
@@ -597,8 +599,11 @@ namespace Gimbal {
             artist.Text = t == null ? "Start A Song Or Video" : t.Artist;
             at.Text = t == null || t.Length <= 0 ? "" : Span(Math.Floor(t.Now));
             left.Text = t == null || t.Length <= 0 ? "" : "-" + Span(t.Length - t.Now);
-            cover.Source = t?.Cover;
+            if (cover.Source != t?.Cover) cover.Source = t?.Cover;
             ((TextBlock)play.Content).Text = t != null && t.Playing ? "\uE769" : "\uE768";
+            var part = t?.Part ?? 0;
+            if (Math.Abs(part - drawn) < 0.002) return;
+            drawn = part;
             line.InvalidateVisual();
         }
     }
@@ -625,7 +630,7 @@ namespace Gimbal {
             b.Click += (s, e) => { Sound.Muted = !Sound.Muted; Tick(); };
             return b;
         }
-        protected override void Tick() { var mute = Sound.Muted; level = mute ? 0 : Sound.Level ?? 0; n.Text = mute ? "Muted" : Math.Round(level * 100) + "%"; ring.InvalidateVisual(); }
+        protected override void Tick() { var both = Sound.Both; var mute = both?.muted ?? false; level = mute ? 0 : both?.level ?? 0; n.Text = mute ? "Muted" : Math.Round(level * 100) + "%"; ring.InvalidateVisual(); }
     }
 
     sealed class BatteryCard : PulseCard {

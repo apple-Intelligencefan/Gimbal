@@ -20,6 +20,8 @@ final class Display {
     private var padOpen = false
     private var anchor = NSPoint.zero
 
+    var drawn: (pictures: Int, level: Double) { view?.drawn ?? (pictures: 0, level: 0) }
+
     private var whole: Bool { config.look.style == .wholePad }
     private var smooth: Bool {
         config.switches.animations && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -248,8 +250,17 @@ final class DisplayView: NSView {
 
     required init?(coder: NSCoder) { return nil }
 
+    /// What was really drawn, for the check of the display.
+    private(set) var drawn = (pictures: 0, level: 0.0)
+
+    /// The view on top does all the drawing. Ask it directly: this view draws nothing itself, so macOS may
+    /// answer "no" when asked whether it needs drawing, and then the display would stay at its first picture.
     override var needsDisplay: Bool {
-        didSet { if needsDisplay { content.needsDisplay = true } }
+        get { super.needsDisplay }
+        set {
+            super.needsDisplay = newValue
+            if newValue { content.needsDisplay = true }
+        }
     }
 
     func adopt(_ new: Config) {
@@ -354,6 +365,7 @@ final class DisplayView: NSView {
 
     private func paint() {
         guard inner.width > 10, inner.height > 10 else { return }
+        drawn = (drawn.pictures + 1, shownLevel)
         if whole {
             paintPad(inner)
             return

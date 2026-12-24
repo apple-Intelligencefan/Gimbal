@@ -253,6 +253,7 @@ final class AgentDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 MainActor.assumeIsolated {
+    if PadCheck.asked { PadCheck.run() }
     let app = NSApplication.shared
     let delegate = AgentDelegate()
     app.delegate = delegate
