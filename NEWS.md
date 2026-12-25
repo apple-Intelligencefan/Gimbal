@@ -2,6 +2,10 @@
 
 New in this version:
 
+- **A new license.** Gimbal stays free to use, but changing it or publishing copies is not allowed. [Read it here](https://github.com/apple-Intelligencefan/Gimbal/blob/main/LICENSE).
+
+New in 1.4.1, a few hours earlier:
+
 - **Color Scan measures in a new way.** The colors were far off. A Mac with a color sensor now measures the light itself, with the camera off. It learns white paper once.
 - **Without that sensor** the camera compares the color with white paper in the same picture.
 - **Color Scan is now on Windows too**, with your webcam and white paper.

@@ -17,6 +17,9 @@ enum News {
     }
 
     static let all: [Release] = [
+        Release(version: "1.4.2", day: "25 December 2026", items: [
+            Item(symbol: "checkmark.seal.fill", title: "A New License", line: "Gimbal stays free to use. Changing it or publishing copies is not allowed. The rules are on its GitHub page."),
+        ]),
         Release(version: "1.4.1", day: "25 December 2026", items: [
             Item(symbol: "sensor.fill", title: "A New Way To Measure", line: "The colors were far off. A Mac with a color sensor now measures the light itself, with the camera off. It learns white paper once."),
             Item(symbol: "doc.fill", title: "White Paper Behind It", line: "A Mac without that sensor uses the camera, and compares the color with the white paper around it."),
