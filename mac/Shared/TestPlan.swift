@@ -70,7 +70,7 @@ enum TestPlan {
             ask(.cargo, "open", "Cargo", "Press ⌃⌥⌘G, then open Gimbal Cargo from Applications. Does the same window open, with every file explained under All Files?", ["ownApp", "hidden"]),
             ask(.cargo, "glide", "Slow Select", "In All Files, hold ⌘ and press on a row. Does the choice glide down by itself, faster with ⌘+, and stop when you let go?", []),
             ask(.cargo, "claude", "Made By Claude", "Open Made By Claude. Do you see the apps and projects that Claude made, also those on your server?", ["server"]),
-            ask(.colors, "scan", "Scan A Color", "Press ⌃⌥⌘C and hold something colorful in front of the camera. Does your screen light up, and does the color flow over it?", ["fullLight"]),
+            ask(.colors, "scan", "Scan A Color", "Press ⌃⌥⌘C and do what the screen says. Does your screen light up, does the color flow over it, and is your brightness back afterwards?", ["fullLight", "sensor"]),
             ask(.colors, "copy", "The Code", "Paste somewhere right after a scan. Is it the code that was on the screen? Is it in your clipboard history too?", ["copyAtOnce"]),
             ask(.colors, "three", "Three Scans", "Switch on Three Scans and scan the same thing. Does it ask you to take it away in between?", ["threeTimes"]),
         ]

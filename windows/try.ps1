@@ -32,7 +32,7 @@ Say ($run.Count -eq 1) "is running ($($run.Count))"
 Get-Process Gimbal -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 1
 New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA "Gimbal") | Out-Null
-$all = "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers"
+$all = "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "colors"
 @{ Welcomed = $true; Added = $all; On = $all } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA "Gimbal\config.json")
 Start-Process $place -ArgumentList "--quiet"
 Start-Sleep 25

@@ -6,7 +6,7 @@ from content import GUIDES
 from draw import frame
 
 root = os.path.dirname(here)
-TOKENS = {"mac": {"{key}": "the right \u2318 key", "{clip}": "\u21E7\u2318V", "{files}": "\u2303\u2325\u2318F", "{cargo}": "\u2303\u2325\u2318G", "{scan}": "\u2303\u2325\u2318C"}, "win": {"{key}": "the right Ctrl key", "{clip}": "Ctrl+Shift+V"}}
+TOKENS = {"mac": {"{key}": "the right \u2318 key", "{clip}": "\u21E7\u2318V", "{files}": "\u2303\u2325\u2318F", "{cargo}": "\u2303\u2325\u2318G", "{scan}": "\u2303\u2325\u2318C"}, "win": {"{scan}": "Ctrl+Alt+Shift+C", "{key}": "the right Ctrl key", "{clip}": "Ctrl+Shift+V"}}
 
 
 def flat(scene):

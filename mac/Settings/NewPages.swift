@@ -446,6 +446,24 @@ struct DesktopMap: View {
 struct ColorsPage: View {
     @EnvironmentObject var model: SettingsModel
     @State private var book = ScanBook()
+    private let hasSensor = LightSensor.shared != nil && CGDisplayIsBuiltin(Light.display) != 0
+    private var gauge: Bool { hasSensor && model.config.parts.colors.sensor }
+    private var gaugeTitle: String { hasSensor ? "Your Mac Has A Color Sensor" : "This Mac Measures With The Camera" }
+    private var gaugeLine: String {
+        if gauge { return "It sits next to the camera and measures the light itself, so the colors are far more exact. The camera stays off." }
+        if hasSensor { return "It is switched off below, so the camera measures now. Lay things on white paper." }
+        return "It has no color sensor that Gimbal can read. Lay things on white paper, and the camera gets close to the real color too."
+    }
+    private var gaugeCard: some View {
+        HStack(spacing: 14) {
+            Image(systemName: gauge ? "sensor.fill" : "camera.fill").font(.system(size: 22, weight: .semibold)).foregroundColor(model.hot).frame(width: 34)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(gaugeTitle).font(.system(size: 14, weight: .semibold)).foregroundColor(Ink.sand)
+                Text(gaugeLine).font(.system(size: 12)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+    }
     private let columns = [GridItem(.adaptive(minimum: 96), spacing: 10)]
 
     var body: some View {
@@ -455,12 +473,14 @@ struct ColorsPage: View {
                 Button { model.openColors() } label: { Label("Scan A Color", systemImage: "camera.filters") }.buttonStyle(SoftButton(color: model.hot, strong: true))
                 Text("Opens on top of your whole screen. Esc closes it.").font(.system(size: 12)).foregroundColor(Ink.muted)
             }
+            Plate { gaugeCard }
             Plate {
                 VStack(spacing: 4) {
                     ShortcutRow(title: "Shortcut", line: "Starts a scan from any app.", keys: colors.shortcut)
+                    if hasSensor { SwitchRow(title: "Use The Color Sensor", line: "Off means that the camera measures, against white paper.", on: colors.sensor) }
                     SwitchRow(title: "Copy At Once", line: "The code of the color is on your clipboard right after the scan.", on: colors.copyAtOnce)
                     SwitchRow(title: "Three Scans", line: "Scan the same thing three times. The two that agree count.", on: colors.threeTimes)
-                    SwitchRow(title: "Full Brightness", line: "Lights up what you hold. Afterwards your screen is as bright as it was.", on: colors.fullLight)
+                    SwitchRow(title: "Full Brightness", line: "Lights up what you hold. Afterwards your screen is as bright as it was. The color sensor always needs it.", on: colors.fullLight)
                     ChoiceRow(title: "Animation", items: Pour.allCases, name: { $0.title }, choice: colors.pour)
                     ChoiceRow(title: "Color Page To Share", items: ColorSite.allCases, name: { $0.title }, choice: colors.site)
                 }
@@ -485,7 +505,7 @@ struct ColorsPage: View {
                     .buttonStyle(.plain).help("\(entry.tint.name). Click to copy.")
                 }
             }
-            Text("The camera is only on while you scan, and no picture is ever kept. A screen, your light and the camera all change a color a little, so for paint or print check it against a real sample.")
+            Text("The camera is only on while it measures, and no picture is ever kept. During a scan Night Shift and True Tone are off, and afterwards they are the way you had them. For paint or print, check the color against a real sample.")
                 .font(.system(size: 12)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { book = ScanBook.load() }

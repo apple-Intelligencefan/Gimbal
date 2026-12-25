@@ -10,6 +10,10 @@ namespace Gimbal {
     /// <summary>What changed in every version.</summary>
     static class WhatsNew {
         public static readonly (string version, string day, (string glyph, string title, string line)[] items)[] All = {
+            ("1.4.1", "25 December 2026", new[] {
+                ("\uE790", "Color Scan", "A new app for Windows. Hold something up to your webcam on white paper, and its color fills your screen. The code is on your clipboard at once."),
+                ("\uE7C3", "White Paper Behind It", "The color is measured against the white around it, so the light in your room and the moods of the webcam hardly matter."),
+            }),
             ("1.4.0", "25 December 2026", new[] {
                 ("\uE7BE", "Tutorials", "Every app shows you how it works, one step at a time with a moving picture. Press How It Works in its tab."),
                 ("\uE91B", "720 Wallpapers", "Thirty drawings, from a night city to a galaxy, in 24 colors. And Draw New Ones never runs out."),

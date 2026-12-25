@@ -14,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>art/gimbal.ico</ApplicationIcon>
     <DebugType>none</DebugType>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <Product>Gimbal</Product>
     <AssemblyTitle>Gimbal</AssemblyTitle>
     <Company>Gimbal</Company>

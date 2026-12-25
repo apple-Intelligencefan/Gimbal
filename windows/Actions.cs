@@ -39,6 +39,7 @@ namespace Gimbal {
             I("quickSettings", "Quick Settings", "\uE713", "Your PC", "win+a"),
             I("emoji", "Emoji Picker", "\uE76E", "Your PC", "win+."),
             I("clipboard", "Clipboard", "\uE77F", "Your PC"),
+            I("colorScan", "Scan A Color", "\uE790", "Your PC"),
             I("launcher", "Open Gimbal", "\uE80F", "Your PC"),
             I("copy", "Copy", "\uE8C8", "Editing", "ctrl+c"),
             I("paste", "Paste", "\uE77F", "Editing", "ctrl+v"),
@@ -95,6 +96,7 @@ namespace Gimbal {
                     case "sleepDisplay": Native.PostMessage(new IntPtr(0xFFFF), 0x0112, new IntPtr(0xF170), new IntPtr(2)); break;
                     case "lockScreen": Native.LockWorkStation(); break;
                     case "clipboard": ClipPart.Show(); break;
+                    case "colorScan": ScanPart.Show(); break;
                     case "launcher": Hub.ShowLauncher(); break;
                     case "minimize": Native.ShowWindowAsync(Native.GetForegroundWindow(), 6); break;
                     case "snapLeft": Snap.Move("left"); break;

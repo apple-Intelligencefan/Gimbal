@@ -61,7 +61,7 @@ Windows asks this because Gimbal has no paid certificate. Only say yes to a file
 | **Wallpapers** | 720 of them, drawn by Gimbal itself, sharp on every screen | ✓ | ✓ | [How it works](docs/tutorials/wallpapers.md) |
 | **Menu Bar** | Small live figures in the menu bar | ✓ | | [How it works](docs/tutorials/menu-bar.md) |
 | **Files** | A fast file browser with two panes and a command list | ✓ | | [How it works](docs/tutorials/files.md) |
-| **Color Scan** | Hold something up to the camera: its color flows over your screen, and the code is copied | ✓ | | [How it works](docs/tutorials/color-scan.md) |
+| **Color Scan** | Hold something up: its color flows over your screen, and the code is copied | ✓ | ✓ | [How it works](docs/tutorials/color-scan.md) |
 | **Cargo** | Says what every file on your Mac is for, cleans up fast, and packs what Claude made for a new Mac | ✓ | | [How it works](docs/tutorials/cargo.md) |
 
 Every app has its own tab with its own settings, and its own switch.
@@ -84,7 +84,19 @@ Cities, forests, galaxies, agates, neon grids: 30 drawings in 24 colors, made fo
 
 ### Color Scan
 
-Hold a sweater, a book or a leaf in front of the camera of your Mac. The screen lights it up, and then turns into exactly that color, with the code ready to paste. Gimbal knows if your Mac has a notch, or only a camera in the edge, and the color flows out of exactly that spot.
+Hold a sweater, a book or a leaf in front of your camera. The screen lights it up, and then turns into exactly that color, with the code ready to paste. On a Mac, Gimbal knows if there is a notch, or only a camera in the edge, and the color flows out of exactly that spot.
+
+**What does your computer measure with?** Gimbal finds out by itself, and tells you the first time you open Color Scan.
+
+| | Measures with | How you hold it |
+|---|---|---|
+| **Mac with a color sensor** (the one that True Tone uses) | The light itself. The camera stays off | Two or three fingers from the camera. Show it white paper once |
+| **Other Macs** | The camera, against white paper | On a white sheet, with white all around it |
+| **Windows** | The webcam, against white paper | On a white sheet, with white all around it |
+
+<p align="center"><img src="docs/color-sensor.jpg" width="405" alt="Gimbal says that this Mac has a color sensor"> <img src="docs/color-camera.jpg" width="405" alt="Gimbal says that this Mac measures with the camera"></p>
+
+Is there a True Tone switch in System Settings, Displays? Then your Mac most likely has the sensor. If Gimbal cannot read it, it uses the camera.
 
 <p align="center"><img src="docs/color-hold.jpg" width="405" alt="Color Scan looking at something red"> <img src="docs/color-result.jpg" width="405" alt="The whole screen in the scanned color, with its code"></p>
 
@@ -100,7 +112,7 @@ Hold ⌘ and press on a row, and the choice glides down slowly by itself until y
 - **Trackpad and brightness on a Mac** use private parts of macOS, because there are no public ones. A macOS update can break them.
 - **Permission:** the trackpad app watches for one key. On a Mac that needs Accessibility, and macOS asks for it again after an update, because there is no paid certificate.
 - **Private:** Gimbal has no account and sends nothing about you. It looks at this page for a new version, and the ping widget pings the address you choose. Switch updates off under About.
-- **Color Scan** needs the camera, asks for it once, and never keeps a picture. A camera is no measuring device: for paint or print, check the color against a real sample.
+- **Color Scan** never keeps a picture, and the camera is only on while it measures. With the color sensor it stays off. For paint or print, still check the color against a real sample.
 - **Cargo** only ever moves things to the Trash. Keys and logins stay out of a pack unless you ask for them.
 
 ## Tell What You Think

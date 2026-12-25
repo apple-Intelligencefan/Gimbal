@@ -23,6 +23,8 @@ final class AgentDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updater.onClick = { [weak self] in self?.openSettings() }
         updater.listen()
         updater.arrived(config)
+        // A scan that crashed may have left the screen bright.
+        if NSRunningApplication.runningApplications(withBundleIdentifier: GB.colorsID).isEmpty { Lamp.repair() }
         if !Taps.shared.install() {
             waitForPermission()
             openSettings()

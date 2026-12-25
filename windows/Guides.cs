@@ -43,7 +43,7 @@ namespace Gimbal {
         public static string Words(string text) {
             if (!text.Contains("{")) return text;
             var key = PadPart.KeysToHold.FirstOrDefault(k => k.id == Store.Now.Pad.Key).title ?? "Right Ctrl";
-            return text.Replace("{key}", "the " + key + " key").Replace("{clip}", Keys.Pretty(Store.Now.Clips.Key));
+            return text.Replace("{key}", "the " + key + " key").Replace("{clip}", Keys.Pretty(Store.Now.Clips.Key)).Replace("{scan}", Keys.Pretty(Store.Now.Scan.Key));
         }
 
         public static bool Seen(string id) => Store.Now.SeenGuides.Contains(id == "notch" ? "island" : id);

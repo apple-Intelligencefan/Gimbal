@@ -32,7 +32,7 @@ final class ColorsDelegate: NSObject, NSApplicationDelegate {
         let camera = Eye.camera, name = camera?.localizedName ?? ""
         guard let screen = NSScreen.withCamera(name) else { return }
         // Before the first frame, so the scan starts from the right place.
-        model.crown = screen.crown(model.config, camera: name, ownCamera: Eye.isBuiltIn(camera))
+        model.crown = screen.crown(model.config, camera: name, ownCamera: model.gauge == .sensor || Eye.isBuiltIn(camera))
         let window = ColorsWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         // Above the Dock, the menu bar, the notch and Gimbal's own glass.
         window.level = .screenSaver
@@ -63,6 +63,10 @@ final class ColorsDelegate: NSObject, NSApplicationDelegate {
             guard model.stage == .result else { return false }
             withAnimation(Theme.shared.quick) { model.bare.toggle() }
         case 36: // Return
+            if model.stage == .hello {
+                model.gotIt()
+                return true
+            }
             guard model.stage == .result else { return false }
             model.scanNew()
         case 8 where command: // C
@@ -89,10 +93,17 @@ final class ColorsDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.activate(ignoringOtherApps: true) }
             return
         }
-        if model.stage == .aiming { NSApp.terminate(nil) } else { window.level = .normal }
+        if model.stage == .aiming || model.stage == .hello { NSApp.terminate(nil) } else {
+            window.level = .normal
+            model.pause()
+        }
     }
 
-    func applicationDidBecomeActive(_ notification: Notification) { window?.level = .screenSaver }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard let window = window else { return }
+        window.level = .screenSaver
+        model.wake()
+    }
 
     func applicationWillTerminate(_ notification: Notification) { model.leave() }
 }

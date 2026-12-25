@@ -17,6 +17,7 @@ namespace Gimbal {
             new PartInfo { Id = "windows", Title = "Windows", Glyph = "\uE737", Line = "Put windows into place with a shortcut." },
             new PartInfo { Id = "clipboard", Title = "Clipboard", Glyph = "\uE77F", Line = "Everything you copied, searchable and one shortcut away." },
             new PartInfo { Id = "wallpapers", Title = "Wallpapers", Glyph = "\uE91B", Line = "720 wallpapers that Gimbal draws itself, sharp on every display." },
+            new PartInfo { Id = "colors", Title = "Color Scan", Glyph = "\uE790", Line = "Hold something up to your webcam on white paper, and its color and code are yours." },
         };
         public static PartInfo Of(string id) => All.First(p => p.Id == id);
     }
@@ -116,6 +117,13 @@ namespace Gimbal {
         public string LastDay = "";
     }
 
+    public sealed class ScanSettings {
+        public string Key = "ctrl+alt+shift+c", Site = "colorhexa";
+        public bool CopyAtOnce = true, FullLight = true;
+        /// <summary>The colors you scanned, the newest first. Only on this PC.</summary>
+        public List<string> Past = new List<string>();
+    }
+
     public sealed class TodoItem { public string Text = ""; public bool Done; }
     public sealed class DateMark { public string Name = "", Day = ""; }
 
@@ -159,6 +167,7 @@ namespace Gimbal {
         public SnapSettings Snap = new SnapSettings();
         public ClipSettings Clips = new ClipSettings();
         public WallSettings Wall = new WallSettings();
+        public ScanSettings Scan = new ScanSettings();
         public Choices Choices = new Choices();
 
         public bool IsOn(string part) => On.Contains(part);
@@ -182,6 +191,8 @@ namespace Gimbal {
             foreach (var f in typeof(Config).GetFields()) if (f.GetValue(c) == null) f.SetValue(c, f.GetValue(fresh));
             foreach (var f in typeof(PadSettings).GetFields()) if (f.GetValue(c.Pad) == null) f.SetValue(c.Pad, f.GetValue(fresh.Pad));
             foreach (var f in typeof(Choices).GetFields()) if (f.GetValue(c.Choices) == null) f.SetValue(c.Choices, f.GetValue(fresh.Choices));
+            foreach (var f in typeof(ScanSettings).GetFields()) if (f.GetValue(c.Scan) == null) f.SetValue(c.Scan, f.GetValue(fresh.Scan));
+            c.Scan.Past = c.Scan.Past.Where(p => Tint.Read(p) != null).Take(60).ToList();
             c.Pad.Row = Between(c.Pad.Row, 0.1, 0.35);
             c.Pad.Edge = Between(c.Pad.Edge, 0.06, 0.3);
             c.Dock.Size = Between(c.Dock.Size, 28, 96);

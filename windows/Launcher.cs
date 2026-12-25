@@ -133,7 +133,7 @@ namespace Gimbal {
             var go = Look.Push("Choose Your Apps", () => { Store.Now.Welcomed = true; Store.Save(); Open("apps"); }, true);
             go.HorizontalAlignment = HorizontalAlignment.Left;
             var art = new Image { Source = BitmapFrame.Create(About.Icon()), Width = 116, Height = 116, HorizontalAlignment = HorizontalAlignment.Left };
-            return Look.At(Look.Column(18, art, Look.Text("Welcome To Gimbal", 34, true), Look.Quiet("Seven small apps in one. Add the ones you like, and each gets its own tab here. What you do not add uses nothing.", 15), go), 20, 70);
+            return Look.At(Look.Column(18, art, Look.Text("Welcome To Gimbal", 34, true), Look.Quiet("Eight small apps in one. Add the ones you like, and each gets its own tab here. What you do not add uses nothing.", 15), go), 20, 70);
         }
 
         FrameworkElement Apps() {
@@ -221,6 +221,7 @@ namespace Gimbal {
                 case "widgets": all.AddRange(WidgetPages()); break;
                 case "windows": all.AddRange(SnapPages()); break;
                 case "clipboard": all.AddRange(ClipPages()); break;
+                case "colors": all.AddRange(ScanPages()); break;
                 default: all.AddRange(WallPages()); break;
             }
             return Look.Column(16, all.ToArray());
@@ -444,6 +445,37 @@ namespace Gimbal {
                 Look.SwitchRow("Keep After A Restart", "Texts are saved on this PC, locked with your Windows account.", c.OnDisk, v => { Do(() => c.OnDisk = v); ClipPart.Save(); }),
                 Look.At(Look.Line(8, Look.Push("Open It", ClipPart.Show, true), Look.Push("Forget Everything", () => { ClipPart.All.RemoveAll(x => !x.Pin); ClipPart.Save(); })), 0, 10));
             yield return ListOf("Never From These Apps", "Password managers also mark what nobody may keep, and Gimbal listens to that.", c.QuietApps, "App Name");
+        }
+
+        IEnumerable<UIElement> ScanPages() {
+            var c = Store.Now.Scan;
+            yield return Look.Line(12, Look.Push("Scan A Color", ScanPart.Show, true, "\uE790"), Look.Quiet("Opens over your whole screen. Esc closes it.").Middle());
+            // Everybody may know what their computer measures with.
+            var lens = Look.Glyph("\uE722", 22);
+            lens.Margin = new Thickness(0, 0, 16, 0);
+            var about = new DockPanel();
+            DockPanel.SetDock(lens, Dock.Left);
+            about.Children.Add(lens);
+            about.Children.Add(Look.Column(3, Look.Text("This PC Measures With The Webcam", 14, true), Look.Quiet("Windows has no color sensor that apps can read, so the webcam looks at the thing and at white paper around it. Lay it on a normal white sheet.")));
+            yield return Look.Plate(about);
+            yield return Look.Section("Color Scan",
+                Look.Row("Shortcut", "Starts a scan from any app.", new KeyBox("Shortcut", c.Key, k => Do(() => c.Key = k))),
+                Look.SwitchRow("Copy At Once", "The code is on your clipboard right after the scan.", c.CopyAtOnce, v => Do(() => c.CopyAtOnce = v)),
+                Look.SwitchRow("Full Brightness", "Lights up what you hold. Afterwards your screen is as bright as it was.", c.FullLight, v => Do(() => c.FullLight = v)),
+                Look.Row("Color Page", "Where the link of a color goes.", Look.Pick("Color Page", ScanPart.Sites, c.Site, v => Do(() => c.Site = v))));
+            var past = new WrapPanel();
+            foreach (var hex in c.Past) {
+                if (!(Tint.Read(hex) is Tint t)) continue;
+                var swatch = new Border { Width = 92, Height = 52, CornerRadius = new CornerRadius(11), Background = Look.B(Look.Hex(hex)) };
+                var word = Look.Text("#" + hex, 11.5, true);
+                word.HorizontalAlignment = HorizontalAlignment.Center;
+                var one = new Button { Content = Look.Column(5, swatch, word), Style = (Style)Application.Current.FindResource("Base"), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Padding = new Thickness(4), Margin = new Thickness(0, 0, 6, 6), ToolTip = t.Name + ". Click to copy." };
+                System.Windows.Automation.AutomationProperties.SetName(one, t.Name + ", " + hex);
+                one.Click += (s, e) => { try { Clipboard.SetText("#" + hex); word.Text = "Copied"; } catch { } };
+                past.Children.Add(one);
+            }
+            yield return Look.Section("Color History", c.Past.Count == 0 ? (UIElement)Look.Quiet("No colors yet.") : past);
+            yield return Look.Quiet("The camera is only on while you scan, and no picture is ever kept. For paint or print, check the color against a real sample.");
         }
 
         IEnumerable<UIElement> WallPages() {

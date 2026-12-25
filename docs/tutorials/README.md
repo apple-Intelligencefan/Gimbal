@@ -15,6 +15,6 @@ How everything in Gimbal works, one step at a time, with a moving picture of eve
 | [**Wallpapers**](wallpapers.md) | Wallpapers that Gimbal draws for exactly your screen. | 5 | Mac, Windows |
 | [**Files**](files.md) | Find, look, move and clean up, faster than in the Finder. | 5 | Mac |
 | [**Cargo**](cargo.md) | Knows what every file is for, and packs it all for a new Mac. | 6 | Mac |
-| [**Color Scan**](color-scan.md) | Hold something up, and its color is yours. | 5 | Mac |
+| [**Color Scan**](color-scan.md) | Hold something up, and its color is yours. | 5 | Mac, Windows |
 
 New to Gimbal? Begin with [Getting Started](getting-started.md).

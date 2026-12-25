@@ -30,6 +30,8 @@ struct Tint: Codable, Equatable {
     static func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
     static func screen(_ v: Double) -> Double { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }
 
+    var shine: Double { 0.2126 * Tint.linear(r) + 0.7152 * Tint.linear(g) + 0.0722 * Tint.linear(b) }
+
     /// How light it looks, from 0 to 100, and how far it is from gray in two directions.
     var lab: (l: Double, a: Double, b: Double) {
         let red = Tint.linear(r), green = Tint.linear(g), blue = Tint.linear(b)
@@ -91,30 +93,56 @@ struct Tint: Codable, Equatable {
     ].map { ($0.0, Tint(hex: $0.1)!) }
 }
 
-/// Some colors out of one camera picture, all from the middle.
-struct Patch {
-    var tint: Tint
-    /// How much the pieces differ from each other. A sheet of paper is even, a face is not.
-    var spread: Double
-
+/// One camera picture as 16 by 12 colors. The rest of the picture is never looked at, and nothing is kept.
+struct Shot {
+    static let wide = 16, high = 12
+    let cells: [Tint]
     /// The middle value of every channel, so a glare, a seam or a finger does not count.
-    init?(_ pieces: [Tint]) {
-        guard pieces.count >= 9 else { return nil }
-        func middle(_ list: [Double]) -> Double { list.sorted()[list.count / 2] }
-        let center = Tint(r: middle(pieces.map { $0.r }), g: middle(pieces.map { $0.g }), b: middle(pieces.map { $0.b }))
-        tint = center
-        let far = pieces.map { center.distance($0) }.sorted()
+    let middle: Tint
+    /// How much the pieces in the middle differ. A sheet of paper is even, a face is not.
+    let spread: Double
+
+    private static let inner = (0..<wide * high).filter { (6...9).contains($0 % wide) && (4...7).contains($0 / wide) }
+    private static let outer = (0..<wide * high).filter { $0 % wide <= 3 || $0 % wide >= 12 || $0 / wide <= 1 || $0 / wide >= 10 }
+
+    init(_ cell: (Int, Int) -> Tint) {
+        let all = (0..<Shot.wide * Shot.high).map { cell($0 % Shot.wide, $0 / Shot.wide) }
+        let mid = Shot.inner.map { all[$0] }, center = Shot.median(mid)
+        cells = all
+        middle = center
         // The worst fifth may be anything.
-        spread = far[min(far.count - 1, far.count * 4 / 5)]
+        spread = mid.map { center.distance($0) }.sorted()[mid.count * 4 / 5]
     }
 
-    init(tint: Tint, spread: Double) {
-        self.tint = tint
-        self.spread = spread
+    static func median(_ tints: [Tint]) -> Tint {
+        func middle(_ list: [Double]) -> Double { list.sorted()[list.count / 2] }
+        return Tint(r: middle(tints.map { $0.r }), g: middle(tints.map { $0.g }), b: middle(tints.map { $0.b }))
+    }
+
+    enum Sheet: Equatable { case none, glare, paper(Tint) }
+
+    /// White paper around the thing in the middle. It has to be new: a white wall that was already there has another light on it.
+    func sheet(_ room: Shot?) -> Sheet {
+        let bright = Shot.outer.map { cells[$0] }.sorted { $0.shine > $1.shine }.prefix(Shot.outer.count * 3 / 10)
+        let white = Shot.median(Array(bright)), light = white.lab
+        // Every camera gives white its own shade, so it only has to be light and not clearly colorful.
+        guard light.l > 45, sqrt(light.a * light.a + light.b * light.b) < 30 else { return .none }
+        let like = Shot.outer.filter { cells[$0].distance(white) < 9 }
+        guard like.count >= Shot.outer.count * 35 / 100 else { return .none }
+        if let room = room, like.filter({ room.cells[$0].distance(cells[$0]) > 6 }).count < like.count * 6 / 10 { return .none }
+        let paper = Shot.median(like.map { cells[$0] })
+        // A channel that is full tells nothing anymore.
+        return max(paper.r, paper.g, paper.b) > 0.985 ? .glare : .paper(paper)
+    }
+
+    /// Both get the same light and the same moods of the camera, so what is left is the color itself.
+    static func against(_ thing: Tint, _ paper: Tint) -> Tint {
+        func one(_ t: Double, _ p: Double) -> Double { Tint.screen(min(1, Tint.linear(t) / max(0.01, Tint.linear(p)) * PaperLamp.paper)) }
+        return Tint(r: one(thing.r, paper.r), g: one(thing.g, paper.g), b: one(thing.b, paper.b))
     }
 }
 
-/// Looks at one patch after the other, and says when you hold something still in front of the camera.
+/// Looks at one picture after the other, and says when you hold something still in front of the camera.
 struct ScanWatcher {
     enum State: Equatable {
         /// Looking at the room first, so a white wall behind you is not taken for paper.
@@ -124,6 +152,9 @@ struct ScanWatcher {
         case takeAway
         /// So dark that it has to be on the lens itself.
         case tooClose
+        /// Something is there, but no white paper around it.
+        case noPaper
+        case glare
         /// Something is there. From 0 to 1, how long it has been still.
         case holding(Double)
         case found(Tint)
@@ -131,58 +162,88 @@ struct ScanWatcher {
 
     /// Pictures it has to be still for.
     var needs = 14
-    private var room: [Patch] = []
-    private var held: [Patch] = []
+    /// Without paper is fine too. A camera only guesses then.
+    var rough = false
+    private var room: [Shot] = []
+    private var held: [Tint] = []
+    private var heldExact = false
+    private var missed = 0
     /// What was just scanned. It has to go away before the next scan counts.
     private var gone: Tint?
     private var away = 0
     private var seen = 0
     private(set) var state = State.room
+    /// What it looks like now, measured against the paper when there is one.
+    private(set) var live = Tint(r: 1, g: 1, b: 1)
+    /// The last color was measured against white paper.
+    private(set) var exact = false
+    private(set) var knowsRoom = false
 
     init(needs: Int = 14) { self.needs = needs }
 
-    mutating func look(_ patch: Patch) -> State {
+    private static let blank = Tint(r: Tint.screen(PaperLamp.paper), g: Tint.screen(PaperLamp.paper), b: Tint.screen(PaperLamp.paper))
+
+    mutating func look(_ shot: Shot) -> State {
         seen += 1
+        live = shot.middle
         // The first pictures of a camera are still getting used to the light.
         if seen <= 8 { return state }
-        if !knowsRoom {
-            room = room.suffix(5) + [patch]
+        guard knowsRoom, let last = room.last else {
+            room = room.suffix(5) + [shot]
             // The screen just became bright, and the camera needs a moment to get used to that. Three seconds is enough for any of them.
-            let light = room.map { $0.tint.lab.l }
+            let light = room.map { $0.middle.lab.l }
             knowsRoom = room.count == 6 && (light.max()! - light.min()! < 2.5 || seen >= 48)
             if knowsRoom { state = .waiting }
             return state
         }
+        let sheet = shot.sheet(last)
+        var good = false
+        if case .paper(let paper) = sheet {
+            good = true
+            live = Shot.against(shot.middle, paper)
+        }
+        let tint = live
+        // The same thing that was there before you held anything up is the room.
+        let same = sheet == .none && room.allSatisfy { $0.middle.distance(shot.middle) < 9 && abs($0.spread - shot.spread) < 6 }
         if let old = gone {
-            away = old.distance(patch.tint) > 7 || patch.spread > 9 ? away + 1 : 0
+            let other = same || shot.spread > 9 || old.distance(tint) > 7
+            away = other ? away + 1 : 0
+            // The camera drifts, so the same thing slowly gets another color. Only a jump is something new.
+            if !other { gone = tint }
             if away < 5 {
                 state = .takeAway
                 return state
             }
             gone = nil
         }
-        let light = patch.tint.lab.l
-        if light < 7 && patch.spread < 6 {
-            held = []
-            state = .tooClose
-            return state
+        if sheet == .glare { return stop(.glare) }
+        if !good && shot.middle.lab.l < 7 && shot.spread < 6 { return stop(.tooClose) }
+        if same || shot.spread >= 9 { return stop(.waiting) }
+        if !good && !rough {
+            // A finger over the paper for a moment is no reason to start again.
+            missed += 1
+            return !held.isEmpty && missed <= 3 ? state : stop(.noPaper)
         }
-        // The same thing that was there before you held anything up is the room.
-        let same = room.allSatisfy { $0.tint.distance(patch.tint) < 9 && abs($0.spread - patch.spread) < 6 }
-        still = same && patch.spread < 6 ? still + 1 : 0
-        guard patch.spread < 9, !same else {
-            held = []
-            state = .waiting
-            return state
-        }
-        if let last = held.last, last.tint.distance(patch.tint) > 5 { held = [] }
-        held.append(patch)
-        if held.count < needs {
-            state = .holding(Double(held.count) / Double(needs))
+        missed = 0
+        if let before = held.last, heldExact != good || before.distance(tint) > 5 { held = [] }
+        heldExact = good
+        held.append(tint)
+        // Only the paper, and nothing on it yet. White is a color too, but it takes a little longer.
+        let long = good && tint.distance(ScanWatcher.blank) < 4 ? needs * 3 : needs
+        if held.count < long {
+            state = .holding(Double(held.count) / Double(long))
         } else {
-            state = .found(ScanWatcher.blend(held.suffix(needs / 2 + 1).map { $0.tint }))
+            exact = good
+            state = .found(ScanWatcher.blend(Array(held.suffix(needs / 2 + 1))))
         }
         return state
+    }
+
+    private mutating func stop(_ why: State) -> State {
+        held = []
+        missed = 0
+        state = why
+        return why
     }
 
     /// Ready for the next try. The room is still the same.
@@ -192,12 +253,6 @@ struct ScanWatcher {
         away = 0
         state = !knowsRoom ? .room : (tint == nil ? .waiting : .takeAway)
     }
-
-    /// The room is known, so from here on the camera may stop adjusting itself.
-    private(set) var knowsRoom = false
-    private var still = 0
-    /// Something even was already there at the start. That may be what you want to scan, or just a wall.
-    var maybeAlreadyThere: Bool { still > 60 }
 
     /// One color out of a few, in light and not in screen figures.
     static func blend(_ tints: [Tint]) -> Tint {
@@ -219,41 +274,6 @@ struct ScanWatcher {
         let pair = blend([tints[best.0], tints[best.1]])
         let near = tints.filter { $0.distance(pair) < 6 }
         return (blend(near.count > 2 ? near : [tints[best.0], tints[best.1]]), tints.map { $0.distance(pair) }.max() ?? 0)
-    }
-}
-
-/// White paper tells what the camera makes of white in your light. Everything after that is measured against it.
-struct WhitePaper: Codable, Equatable {
-    var r = 1.0
-    var g = 1.0
-    var b = 1.0
-
-    /// Paper reflects a little less than all light.
-    static let paper = 0.86
-
-    init() {}
-
-    init?(seen: Tint) {
-        let light = seen.lab
-        // Something dark or colorful is no white paper.
-        guard light.l > 35, sqrt(light.a * light.a + light.b * light.b) < 32 else { return nil }
-        r = WhitePaper.paper / max(0.02, Tint.linear(seen.r))
-        g = WhitePaper.paper / max(0.02, Tint.linear(seen.g))
-        b = WhitePaper.paper / max(0.02, Tint.linear(seen.b))
-    }
-
-    /// Only the shade of your light. For a camera that keeps adjusting how bright it is, the rest means nothing.
-    var shadeOnly: WhitePaper {
-        var new = self
-        let mean = (r + g + b) / 3
-        new.r = r / mean
-        new.g = g / mean
-        new.b = b / mean
-        return new
-    }
-
-    func correct(_ tint: Tint) -> Tint {
-        Tint(r: Tint.screen(min(1, Tint.linear(tint.r) * r)), g: Tint.screen(min(1, Tint.linear(tint.g) * g)), b: Tint.screen(min(1, Tint.linear(tint.b) * b)))
     }
 }
 
@@ -341,6 +361,8 @@ struct ScanSettings: Codable, Equatable {
     var threeTimes = false
     var copyAtOnce = true
     var fullLight = true
+    /// Measures with the color sensor when this Mac has one, and not with the camera.
+    var sensor = true
     var pour: Pour = .surprise
     var site: ColorSite = .colorHexa
 }

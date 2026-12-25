@@ -34,6 +34,12 @@ enum Crown: Equatable {
         return .webcam
     }
 
+    /// The Mac's own camera, or one that you connected? Many Intel Macs have theirs on a USB line inside, so that alone says nothing.
+    static func ownCamera(transport: Int32, name: String, model: String) -> Bool {
+        if transport == 0x626C_746E { return true }
+        return transport == 0x7573_6220 && model.contains("VendorID_1452") && name.hasPrefix("FaceTime") && !name.contains("Display")
+    }
+
     /// The black piece that is there before anything happens.
     var rest: (width: Double, height: Double)? {
         switch self {

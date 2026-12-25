@@ -264,41 +264,156 @@ for hex in ["D98A5B", "0A0B0C", "FFFFFF", "3A62C9"] {
     expect(Tint(h: one.h, s: one.s, v: one.v).hex == hex, "\(hex) survives the sliders")
 }
 expect(Tint(hex: "FFE11A")!.wantsWhite == false && Tint(hex: "15306E")!.wantsWhite, "letters can be read on every color")
-func scan(_ watcher: inout ScanWatcher, _ hex: String, _ times: Int, spread: Double = 2) -> ScanWatcher.State {
+/// A webcam with moods: its white balance and brightness keep moving.
+struct FakeCam {
+    var time = 0.0, curve = 0.0, red = 1.0, green = 1.0, blue = 1.0, shine = 1.0
+    mutating func drift() {
+        time += 0.066
+        red = 0.92 + 0.22 * sin(time / 2.1)
+        blue = 1.08 + 0.25 * cos(time / 1.7)
+        shine = 0.86 + 0.12 * sin(time / 1.3)
+    }
+    func see(_ t: Tint, _ light: Double) -> Tint {
+        func out(_ v: Double, _ gain: Double) -> Double {
+            let l = min(1, Tint.linear(v) * light * gain * shine)
+            return (curve == 0 ? Tint.screen(l) : pow(l, 1 / curve)) + roll(-0.006, 0.006)
+        }
+        return Tint(r: out(t.r, red), g: out(t.g, green), b: out(t.b, blue))
+    }
+}
+let roomColors = (0..<Shot.wide * Shot.high).map { _ in Tint(r: roll(0.15, 0.55), g: roll(0.15, 0.5), b: roll(0.12, 0.42)) }
+func roomShot(_ cam: inout FakeCam) -> Shot {
+    cam.drift()
+    let now = cam
+    return Shot { c, r in now.see(roomColors[r * Shot.wide + c], 0.5) }
+}
+/// The thing in the middle, a hand below it, and paper around it that gets a little less light to the sides.
+func heldShot(_ cam: inout FakeCam, _ thing: Tint, sheet: Bool) -> Shot {
+    cam.drift()
+    let now = cam, paper = Tint(hex: "F0F0F0")!, hand = Tint(hex: "C08060")!
+    return Shot { c, r in
+        if (5...10).contains(c) && (3...8).contains(r) { return now.see(thing, 0.8) }
+        if (6...9).contains(c) && r > 8 { return now.see(hand, 0.7) }
+        return sheet ? now.see(paper, 0.8 - abs(Double(c) - 7.5) * 0.008) : now.see(roomColors[r * Shot.wide + c], 0.5)
+    }
+}
+var offPaper = 0.0, offBare = 0.0, offWorst = 0.0, scans = 0
+for hex in ["C8281E", "F2B632", "2C8C6A", "3A62C9", "8E3FA8", "D98A5B", "222222", "808080", "E8B7C8", "14542A"] {
+    for curve in [0.0, 2.2] {
+        var cam = FakeCam()
+        cam.curve = curve
+        cam.time = Double(scans) * 1.7
+        var eye = ScanWatcher(), state = ScanWatcher.State.room, bare = Tint(r: 0, g: 0, b: 0), done: Tint?
+        for _ in 0..<60 { state = eye.look(roomShot(&cam)) }
+        for _ in 0..<80 where done == nil {
+            let shot = heldShot(&cam, Tint(hex: hex)!, sheet: true)
+            state = eye.look(shot)
+            bare = shot.middle
+            if case .found(let one) = state { done = one }
+        }
+        expect(done != nil && eye.exact, "\(hex) is found on white paper")
+        let off = (done ?? Tint(r: 0, g: 0, b: 0)).distance(Tint(hex: hex)!)
+        offPaper += off
+        offBare += bare.distance(Tint(hex: hex)!)
+        offWorst = max(offWorst, off)
+        scans += 1
+    }
+}
+expect(offPaper / Double(scans) < 3.5 && offWorst < 9 && offBare > offPaper * 2, "a camera with moods still gives the right color (\(String(format: "%.1f off, worst %.1f, without paper %.1f", offPaper / Double(scans), offWorst, offBare / Double(scans))))")
+var webcam = FakeCam(), watcher = ScanWatcher(), seenNow = ScanWatcher.State.room
+for _ in 0..<60 { seenNow = watcher.look(roomShot(&webcam)) }
+expect(seenNow == .waiting && watcher.knowsRoom, "a room is no color")
+for _ in 0..<30 { seenNow = watcher.look(heldShot(&webcam, copper, sheet: false)) }
+expect(seenNow == .noPaper, "asks for white paper")
+watcher.rough = true
+var guessed: Tint?
+for _ in 0..<80 where guessed == nil { if case .found(let one) = watcher.look(heldShot(&webcam, copper, sheet: false)) { guessed = one } }
+expect(guessed != nil && !watcher.exact, "scans without it when you want that, but says so")
+watcher.again(after: guessed)
+for _ in 0..<30 { seenNow = watcher.look(heldShot(&webcam, copper, sheet: false)) }
+expect(seenNow == .takeAway, "the same scan does not count twice")
+let onLens = Shot { _, _ in Tint(hex: "020202")! }
+for _ in 0..<12 { _ = watcher.look(roomShot(&webcam)) }
+expect(watcher.look(onLens) == .tooClose, "says when it is on the lens")
+
+// The color sensor: slow, and it feels the room too.
+struct FakeSensor {
+    let red = Glow(x: 206, y: 106, z: 9), green = Glow(x: 180, y: 358, z: 60), blue = Glow(x: 90, y: 36, z: 474)
+    var room = Glow(x: 60, y: 55, z: 22), now = Glow(x: 60, y: 55, z: 22), queue: [(Double, Glow)] = []
+    /// How much of the light comes back: closer is more, and against the screen it is nothing.
+    mutating func feel(_ lamp: SensorWatcher.Lamp, _ thing: Tint?, _ near: Double, _ t: Double) -> Glow {
+        var light = room
+        if let thing = thing {
+            let r = Tint.linear(thing.r) * near, g = Tint.linear(thing.g) * near, b = Tint.linear(thing.b) * near
+            light = room * 0.15
+            if lamp == .white || lamp == .red { light = light + red * r }
+            if lamp == .white || lamp == .green { light = light + green * g }
+            if lamp == .white || lamp == .blue { light = light + blue * b }
+        } else if lamp == .white { light = light + Glow(x: 30, y: 32, z: 34) }
+        queue.append((t, light))
+        // The real one tells everything 1.2 seconds later, and never exactly the same twice.
+        while queue.count > 1, queue[1].0 <= t - 1.2 { queue.removeFirst() }
+        now = queue[0].1 * roll(0.994, 1.006)
+        return now
+    }
+}
+func sensorScan(_ watcher: inout SensorWatcher, _ sensor: inout FakeSensor, _ t: inout Double, _ thing: Tint, near: Double = 1, for seconds: Double = 25) -> SensorWatcher.State {
+    let start = t
     var state = watcher.state
-    for _ in 0..<times {
-        let t = Tint(hex: hex)!
-        state = watcher.look(Patch(tint: Tint(r: t.r + roll(-0.008, 0.008), g: t.g + roll(-0.008, 0.008), b: t.b + roll(-0.008, 0.008)), spread: spread))
-        if case .found = state { return state }
+    while t - start < seconds {
+        // First it comes closer, and the hand is never quite still.
+        let part = min(1, (t - start) / 0.8), hand = near * part * (1 + 0.012 * sin(t * 3))
+        state = watcher.look(sensor.feel(watcher.lamp, thing, hand, t), at: t)
+        t += 0.05
+        switch state {
+        case .found, .learned, .failed: return state
+        default: break
+        }
     }
     return state
 }
-var watcher = ScanWatcher()
-expect(scan(&watcher, "8A8580", 14, spread: 20) == .waiting && watcher.knowsRoom, "looks at the room first")
-expect(scan(&watcher, "8A8580", 60, spread: 20) == .waiting, "a room is no color")
-expect(scan(&watcher, "C08060", 60, spread: 18) == .waiting, "a face is no color")
-expect(scan(&watcher, "020202", 3, spread: 1) == .tooClose, "says when it is on the lens")
-if case .found(let red) = scan(&watcher, "C8281E", 40) { expect(red.distance(Tint(hex: "C8281E")!) < 2.5, "finds the color you hold up") } else { expect(false, "finds a color") }
-watcher.again(after: Tint(hex: "C8281E"))
-expect(scan(&watcher, "C8281E", 40) == .takeAway, "the same scan does not count twice")
-expect(scan(&watcher, "8A8580", 10, spread: 20) == .waiting, "sees that it is gone")
-if case .found = scan(&watcher, "C8281E", 40) {} else { expect(false, "and scans it again") }
-// A camera that is still getting used to a bright screen.
-var waking = ScanWatcher()
-for step in 0..<30 { _ = waking.look(Patch(tint: Tint(r: 0.1 + Double(step) * 0.02, g: 0.1 + Double(step) * 0.02, b: 0.1 + Double(step) * 0.02), spread: 20)) }
-expect(!waking.knowsRoom, "waits until the camera is used to the light")
-expect(scan(&waking, "B0B0B0", 12, spread: 20) == .waiting && waking.knowsRoom, "and then it starts")
-var wall = ScanWatcher()
-expect(scan(&wall, "C8281E", 40) == .waiting && !wall.maybeAlreadyThere, "what was there at the start is no scan")
-expect(scan(&wall, "C8281E", 60) == .waiting && wall.maybeAlreadyThere, "but it does say so")
+func sensorRest(_ watcher: inout SensorWatcher, _ sensor: inout FakeSensor, _ t: inout Double, _ seconds: Double) -> SensorWatcher.State {
+    let end = t + seconds
+    var state = watcher.state
+    while t < end {
+        state = watcher.look(sensor.feel(watcher.lamp, nil, 0, t), at: t)
+        t += 0.05
+    }
+    return state
+}
+var feel = SensorWatcher(paper: nil), fake = FakeSensor(), at = 100.0
+expect(sensorRest(&feel, &fake, &at, 6) == .waiting, "the sensor knows the room")
+let sheetWhite = Tint(r: Tint.screen(PaperLamp.paper), g: Tint.screen(PaperLamp.paper), b: Tint.screen(PaperLamp.paper))
+if case .learned(let lamp) = sensorScan(&feel, &fake, &at, sheetWhite) {
+    expect(abs(lamp.green.y / (358 * PaperLamp.paper) - 1) < 0.06, "the sensor learns white paper")
+} else { expect(false, "the sensor learns white paper") }
+var offSensor = 0.0, worstSensor = 0.0
+for hex in ["C8281E", "F2B632", "2C8C6A", "3A62C9", "8E3FA8", "D98A5B", "222222", "808080", "E8B7C8", "14542A", "F0F0F0"] {
+    // Another lamp in the room every time.
+    // Not one that looks just like what was held up: no sensor can tell those two apart.
+    let before = feel.looks[.white] ?? fake.room
+    repeat { fake.room = Glow(x: roll(5, 160), y: roll(5, 150), z: roll(3, 120)) } while abs((fake.room.y + 32) / before.y - 1) < 0.4 && Glow(x: fake.room.x + 30, y: fake.room.y + 32, z: fake.room.z + 34).shadeAway(before) < 0.05
+    feel.again()
+    expect(sensorRest(&feel, &fake, &at, 9) == .waiting, "ready for \(hex)")
+    if case .found(let one) = sensorScan(&feel, &fake, &at, Tint(hex: hex)!) {
+        let off = one.distance(Tint(hex: hex)!)
+        offSensor += off / 11
+        worstSensor = max(worstSensor, off)
+    } else { expect(false, "the sensor finds \(hex)") }
+}
+expect(offSensor < 2.5 && worstSensor < 6, "the sensor gives the right color in every light (\(String(format: "%.1f off, worst %.1f", offSensor, worstSensor)))")
+feel.again()
+expect(sensorScan(&feel, &fake, &at, Tint(hex: "F0F0F0")!, for: 8) == .takeAway, "the sensor waits until it is gone")
+expect(sensorScan(&feel, &fake, &at, copper, for: 8) == .takeAway, "another thing is not a new lamp")
+var wrongPaper = SensorWatcher(paper: nil)
+_ = sensorRest(&wrongPaper, &fake, &at, 6)
+expect(sensorScan(&wrongPaper, &fake, &at, Tint(hex: "C8281E")!) == .failed, "red paper is no white paper")
+expect(!Lamp.nightIsOn([1, 0, 1, 0]) && Lamp.nightIsOn([1, 1, 1, 0]) && !Lamp.nightIsOn([]), "knows when Night Shift is really on")
+expect(Crown.ownCamera(transport: 0x7573_6220, name: "FaceTime HD Camera (Built-in)", model: "UVC Camera VendorID_1452 ProductID_34068")
+    && Crown.ownCamera(transport: 0x626C_746E, name: "FaceTime HD Camera", model: "Apple") && !Crown.ownCamera(transport: 0x7573_6220, name: "HD Pro Webcam C920", model: "UVC Camera VendorID_1133 ProductID_2093")
+    && !Crown.ownCamera(transport: 0x7573_6220, name: "FaceTime HD Camera (Display)", model: "UVC Camera VendorID_1452 ProductID_4354"), "knows the camera of the Mac itself")
 let agreed = ScanWatcher.agree([Tint(hex: "C8281E")!, Tint(hex: "C62A20")!, Tint(hex: "4060D0")!])
 expect(agreed.tint.distance(Tint(hex: "C7291F")!) < 2 && agreed.apart > 30, "two good scans beat a bad one")
-let yellowLight = WhitePaper(seen: Tint(hex: "E8D8B0")!)
-expect(yellowLight != nil && WhitePaper(seen: Tint(hex: "C8281E")!) == nil, "only white paper is white")
-if let light = yellowLight {
-    let clean = light.correct(Tint(hex: "E8D8B0")!).lab
-    expect(abs(clean.a) < 1 && abs(clean.b) < 1, "white paper becomes white")
-}
 var book = ScanBook()
 let first = book.add("C8281E")
 _ = book.add("3A62C9")

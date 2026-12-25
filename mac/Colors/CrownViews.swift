@@ -56,7 +56,7 @@ struct CrownPill: View {
     }
 
     private var progress: Double {
-        if case .holding(let p) = model.state { return p }
+        if case .holding(let p) = model.moment { return p }
         return 0
     }
 
@@ -85,12 +85,14 @@ struct CrownPill: View {
     }
 
     private var status: String {
-        if model.measuring { return "White Paper" }
-        switch model.state {
+        switch model.moment {
         case .room: return "One Moment"
         case .takeAway: return "Take It Away"
         case .tooClose: return "Too Close"
         case .holding: return "Hold Still"
+        case .noPaper: return "White Paper"
+        case .glare: return "Too Bright"
+        case .waiting where model.learning: return "White Paper"
         default: return "Looking"
         }
     }

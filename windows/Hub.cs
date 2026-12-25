@@ -37,6 +37,7 @@ namespace Gimbal {
                 case "widgets": return new WidgetPart();
                 case "windows": return new Snap();
                 case "clipboard": return new ClipPart();
+                case "colors": return new ScanPart();
                 default: return new WallPart();
             }
         }

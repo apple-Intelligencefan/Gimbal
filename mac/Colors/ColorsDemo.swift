@@ -7,12 +7,29 @@ enum ColorsDemo {
         for hex in ["E0452B", "2C8C6A", "F2B632", "3A62C9", "D98A5B", "8E3FA8"].reversed() { _ = model.book.add(hex) }
         func save(_ name: String, wait: Double = 0.6) { Pictures.save(name, 1440, 900, wait: wait, ColorsRoot().environmentObject(model)) }
         model.stage = .aiming
-        model.state = .waiting
+        model.moment = .waiting
         model.live = Tint(hex: "E9E2DA")!
         save("colors-aim")
         model.live = Tint(hex: "E0452B")!
-        model.state = .holding(0.62)
+        model.moment = .holding(0.62)
         save("colors-hold")
+        model.moment = .noPaper
+        save("colors-paper-please")
+        model.gauge = .sensor
+        model.moment = .waiting
+        save("colors-sensor")
+        model.learning = true
+        save("colors-sensor-learn")
+        model.learning = false
+        model.moment = .holding(0.62)
+        model.lamp = .black
+        save("colors-sensor-dark")
+        model.lamp = .white
+        model.stage = .hello
+        save("colors-hello-sensor", wait: 1.2)
+        model.gauge = .camera
+        save("colors-hello-camera", wait: 1.2)
+        model.stage = .aiming
         // Every kind of Mac.
         for (name, crown) in [("notch", Crown.notch(width: 200, height: 37)), ("island", Crown.island(width: 190, height: 24)), ("away", Crown.away(name: "HD Pro Webcam"))] {
             model.crown = crown

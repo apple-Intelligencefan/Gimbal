@@ -3,14 +3,25 @@ import AVFoundation
 import SwiftUI
 
 final class ColorsModel: ObservableObject {
-    enum Stage: Equatable { case starting, denied, missing, aiming, pouring, result }
+    enum Stage: Equatable { case starting, hello, denied, missing, aiming, pouring, result }
+    /// What this Mac measures with.
+    enum Gauge { case sensor, camera }
+    /// What you have to do now, the same for both.
+    enum Moment: Equatable { case room, waiting, takeAway, tooClose, noPaper, glare, holding(Double) }
     enum Paper: String, CaseIterable, Identifiable {
         case plain = "Plain", glow = "Soft Glow", dots = "Dots"
         var id: String { rawValue }
     }
 
     @Published var stage = Stage.starting
-    @Published var state = ScanWatcher.State.room
+    @Published var gauge = Gauge.camera
+    @Published var moment = Moment.room
+    /// The color sensor gets to know white paper first, once.
+    @Published var learning = false
+    /// The light that the screen gives at this moment.
+    @Published var lamp = SensorWatcher.Lamp.white
+    /// Measured with the sensor, or against white paper.
+    @Published var exact = true
     /// What the camera sees right now.
     @Published var live = Tint(r: 1, g: 1, b: 1)
     @Published var tint = Tint(r: 1, g: 1, b: 1)
@@ -19,8 +30,6 @@ final class ColorsModel: ObservableObject {
     @Published var apart = 0.0
     @Published var book = ScanBook()
     @Published var message: String?
-    @Published var measuring = false
-    @Published var already = false
     @Published var tuning = false
     /// Nothing but the color.
     @Published var bare = false
@@ -35,11 +44,12 @@ final class ColorsModel: ObservableObject {
     var settings: ScanSettings { config.parts.colors }
     private let eye = Eye()
     private var watcher = ScanWatcher()
-    private(set) var white: WhitePaper?
+    private let sensor = LightSensor.shared
+    private var feeler = SensorWatcher(paper: nil)
+    private var clock: Timer?
     /// The history entry that this scan belongs to. A better scan takes its place.
     private var entry: String?
     private var replacing: String?
-    private var was: Double?
     private var oldPapers: [(NSScreen, URL)] = []
     private var quiet: DispatchWorkItem?
     private var landing: DispatchWorkItem?
@@ -49,22 +59,30 @@ final class ColorsModel: ObservableObject {
         Theme.shared.adopt(config)
         guard !pretend else { return }
         book = ScanBook.load()
-        eye.onPatch = { [weak self] in self?.see($0) }
+        eye.onShot = { [weak self] in self?.see($0) }
     }
 
     // MARK: Scanning
 
-    /// macOS asks for the camera itself, and its question has to be on top. So the screen only lights up after the answer.
+    /// Another Mac measures with something else, and you may know with what.
     func begin(ready: @escaping () -> Void) {
+        let own = NSScreen.screens.contains { $0.isBuiltIn }
+        gauge = settings.sensor && own && sensor != nil ? .sensor : .camera
+        guard gauge == .camera else {
+            ready()
+            start()
+            return
+        }
+        // macOS asks for the camera itself, and its question has to be on top. So the screen only lights up after the answer.
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             ready()
-            aim()
+            start()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { yes in
                 DispatchQueue.main.async { [weak self] in
                     ready()
-                    if yes { self?.aim() } else { self?.stage = .denied }
+                    if yes { self?.start() } else { self?.stage = .denied }
                 }
             }
         default:
@@ -73,8 +91,19 @@ final class ColorsModel: ObservableObject {
         }
     }
 
+    private var told: String { gauge == .sensor ? "toldSensor" : "toldCamera" }
+
+    private func start() {
+        if UserDefaults.standard.bool(forKey: told) { aim() } else { stage = .hello }
+    }
+
+    func gotIt() {
+        UserDefaults.standard.set(true, forKey: told)
+        aim()
+    }
+
     func aim(instead id: String? = nil) {
-        guard Eye.camera != nil else {
+        guard gauge == .sensor || Eye.camera != nil else {
             stage = .missing
             return
         }
@@ -85,74 +114,127 @@ final class ColorsModel: ObservableObject {
         bare = false
         apart = 0
         message = nil
-        watcher = ScanWatcher()
-        already = false
-        held = false
-        state = .room
+        exact = true
+        moment = .room
         withAnimation(Theme.shared.quick) { stage = .aiming }
-        lightUp()
-        eye.start { [weak self] in self?.stage = .missing }
+        // The sensor learned white paper at full brightness, so it always measures that way.
+        Lamp.on(full: gauge == .sensor || settings.fullLight)
+        if gauge == .sensor {
+            feeler = SensorWatcher(paper: PaperLamp.load())
+            learning = feeler.paper == nil
+            clock?.invalidate()
+            clock = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.feel() }
+        } else {
+            let rough = watcher.rough
+            watcher = ScanWatcher()
+            watcher.rough = rough
+            eye.start { [weak self] in self?.stage = .missing }
+        }
     }
 
-    private func see(_ patch: Patch) {
-        guard stage == .aiming else { return }
-        let next = watcher.look(patch)
-        if already != watcher.maybeAlreadyThere { already = watcher.maybeAlreadyThere }
-        if watcher.knowsRoom && !held {
-            held = true
-            eye.hold()
-        }
-        let seen = fixed(patch.tint)
-        if live.distance(seen) > 1 { live = seen }
-        if state != next { state = next }
-        // You feel it filling up, one tick for every eighth.
+    private func rest() {
+        eye.stop()
+        clock?.invalidate()
+        clock = nil
+        lamp = .white
+    }
+
+    /// Fills the ring, and you feel it filling up: one tick for every eighth.
+    private func show(_ next: Moment) {
+        if moment != next { moment = next }
         var eighth = 0
         if case .holding(let part) = next { eighth = Int(part * 8) }
         if eighth > felt { Haptic.tap(.tick) }
         felt = eighth
-        guard case .found(let raw) = next else { return }
-        if measuring {
-            measuring = false
-            if let paper = WhitePaper(seen: raw) {
-                white = paper
-                say("White paper measured. Now hold up a color.")
-            } else {
-                say("That does not look like white paper. Try again.")
+    }
+
+    // MARK: With the camera
+
+    private func see(_ shot: Shot) {
+        guard stage == .aiming, gauge == .camera else { return }
+        let next = watcher.look(shot)
+        if live.distance(watcher.live) > 1 { live = watcher.live }
+        switch next {
+        case .room: show(.room)
+        case .waiting: show(.waiting)
+        case .takeAway: show(.takeAway)
+        case .tooClose: show(.tooClose)
+        case .noPaper: show(.noPaper)
+        case .glare: show(.glare)
+        case .holding(let part): show(.holding(part))
+        case .found(let raw):
+            ScanLog.add("camera \(watcher.exact ? "with" : "without") paper: \(raw.hex), the camera itself saw \(shot.middle.hex)")
+            take(raw, exact: watcher.exact)
+            if stage == .aiming {
+                watcher.again(after: raw)
+                show(.takeAway)
             }
-            watcher.again(after: raw)
-            state = watcher.state
-            return
         }
+    }
+
+    var needsPaper: Bool { gauge == .camera && !watcher.rough }
+
+    /// Quicker, but the camera only guesses then.
+    func withoutPaper() {
+        watcher.rough = true
+        watcher.again()
+        objectWillChange.send()
+    }
+
+    // MARK: With the color sensor
+
+    private func feel() {
+        guard stage == .aiming, let glow = sensor?.read() else { return }
+        let next = feeler.look(glow, at: ProcessInfo.processInfo.systemUptime)
+        if let seen = feeler.guess(glow), live.distance(seen) > 1 { live = seen }
+        switch next {
+        case .room: show(.room)
+        case .waiting: show(.waiting)
+        case .takeAway: show(.takeAway)
+        case .tooClose: show(.tooClose)
+        case .holding(let part): show(.holding(part))
+        case .found(let raw):
+            ScanLog.add("sensor", feeler, raw.hex)
+            take(raw, exact: true)
+            if stage == .aiming { feeler.again() }
+        case .learned(let paper):
+            ScanLog.add("learned", feeler, "")
+            paper.save()
+            Haptic.tap(.done)
+            say("Your Mac knows white paper now. Hold up a color.")
+            feeler.again()
+        case .failed:
+            ScanLog.add("not learned", feeler, "")
+            say("That moved, or it was no white paper. Once more.")
+            feeler.again(learn: true)
+        }
+        if learning != (feeler.paper == nil) { learning = feeler.paper == nil }
+        if lamp != feeler.lamp {
+            lamp = feeler.lamp
+            Lamp.keep()
+        }
+    }
+
+    func learnAgain() {
+        feeler.again(learn: true)
+        learning = true
+        lamp = .white
+    }
+
+    private func take(_ raw: Tint, exact good: Bool) {
         Haptic.tap(.done)
-        tries.append(fixed(raw))
-        if settings.threeTimes && tries.count < 3 {
-            watcher.again(after: raw)
-            state = watcher.state
-            return
-        }
+        if !good { exact = false }
+        tries.append(raw)
+        if settings.threeTimes && tries.count < 3 { return }
         let end = ScanWatcher.agree(tries)
         apart = tries.count > 1 ? end.apart : 0
         found(end.tint)
     }
 
-    private var held = false
-
-    private func fixed(_ tint: Tint) -> Tint {
-        guard let white = white else { return tint }
-        return (eye.steady ? white : white.shadeOnly).correct(tint)
-    }
-
-    func measureWhite() {
-        measuring = true
-        watcher.again()
-        say("Hold up a sheet of white paper.")
-    }
-
     // MARK: The color
 
     private func found(_ new: Tint) {
-        eye.stop()
-        held = false
+        rest()
         let hex = new.hex
         if let id = replacing, book.entries.contains(where: { $0.id == id }) {
             book.replace(id, with: hex)
@@ -184,8 +266,8 @@ final class ColorsModel: ObservableObject {
     }
 
     func show(_ old: ScanEntry) {
-        eye.stop()
-        held = false
+        rest()
+        exact = true
         entry = old.id
         apart = 0
         tuning = false
@@ -282,21 +364,31 @@ final class ColorsModel: ObservableObject {
 
     // MARK: The light
 
-    private func lightUp() {
-        guard settings.fullLight, was == nil, let now = Light.level else { return }
-        was = now
-        Light.set(1)
-    }
-
-    func restoreLight() {
-        guard let old = was else { return }
-        was = nil
-        Light.set(old)
-    }
+    /// Another app is in front of the result: your screen is yours again.
+    func pause() { Lamp.off() }
+    func wake() { if stage != .starting && stage != .denied && stage != .missing && stage != .hello { Lamp.on(full: gauge == .sensor || settings.fullLight) } }
 
     func leave() {
         if tuning { openTuning() }
-        eye.stop()
-        restoreLight()
+        rest()
+        Lamp.off()
+    }
+}
+
+/// The last scans in figures, on this Mac only. It tells why a color was off, and there is no picture in it.
+enum ScanLog {
+    static var file: URL { Store.shared("colors-log.txt") }
+
+    static func add(_ text: String) {
+        let old = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").suffix(59).map(String.init) ?? []
+        let time = ISO8601DateFormatter().string(from: Date())
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? (old + ["\(time) \(text)"]).joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    static func add(_ what: String, _ watcher: SensorWatcher, _ end: String) {
+        func text(_ g: Glow?) -> String { g.map { String(format: "%.1f/%.1f/%.1f", $0.x, $0.y, $0.z) } ?? "-" }
+        let steps = [SensorWatcher.Lamp.white, .black, .red, .green, .blue].filter { watcher.looks[$0] != nil }.map { "\($0.rawValue) \(text(watcher.looks[$0]))" }
+        add("\(what) \(end) room \(text(watcher.base)) \(steps.joined(separator: " ")) brightness \(String(format: "%.2f", Light.level ?? -1))")
     }
 }

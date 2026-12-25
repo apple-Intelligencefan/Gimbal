@@ -231,7 +231,7 @@ namespace Gimbal {
     /// <summary>What you see when you open the download: one picture, one button.</summary>
     sealed class SetupWindow : Window {
         public readonly DotShow Show_ = new DotShow { Height = 372 };
-        readonly TextBlock title = Look.Text("Gimbal", 34, true), line = Look.Quiet("Seven small apps in one: a trackpad with powers, a Dock, a notch, widgets and more.", 14);
+        readonly TextBlock title = Look.Text("Gimbal", 34, true), line = Look.Quiet("Eight small apps in one: a trackpad with powers, a Dock, a notch, widgets and more.", 14);
         readonly Button go;
         readonly Stopwatch clock = Stopwatch.StartNew();
         bool busy, done;

@@ -33,6 +33,7 @@ namespace Gimbal {
             Try("windows", Windows_);
             Try("walls", Walls_);
             Try("clipboard", Clips);
+            Try("color scan", Scans);
             Try("tutorials", Guides_);
             Try("backgrounds", Backs_);
             Try("widgets", Widgets);
@@ -54,6 +55,72 @@ namespace Gimbal {
             Expect(Store.Read("{}").Pad.Key == "rightCtrl" && Store.Read("{\"Pad\":null,\"Added\":[\"nonsense\"],\"On\":[\"dock\"]}").On.Count == 0, "a half file gives something usable");
             Expect(Store.Read("{\"Dock\":{\"Size\":9000}}").Dock.Size == 96, "sizes stay between their limits");
             Expect(!new Config().On.Any() && !new Config().Added.Any(), "a fresh Gimbal has everything off");
+        }
+
+        /// <summary>A webcam with moods: its white balance and brightness keep moving, and its colors lean over.</summary>
+        sealed class FakeCam {
+            readonly Random r;
+            public double Time, Curve = 2.4, Red = 1, Green = 1, Blue = 1, Shine = 1;
+            public FakeCam(int seed) { r = new Random(seed); }
+            double Out(double light, double gain) { var v = Math.Min(1, light * gain * Shine); return (Curve == 0 ? Tint.Screen(v) : Math.Pow(v, 1 / Curve)) + (r.NextDouble() - 0.5) * 0.012; }
+            public Tint See(Tint thing, double light) => new Tint(Out(Tint.Linear(thing.R) * light, Red), Out(Tint.Linear(thing.G) * light, Green), Out(Tint.Linear(thing.B) * light, Blue));
+            public void Drift() { Time += 0.066; Red = 0.92 + 0.22 * Math.Sin(Time / 2.1); Blue = 1.08 + 0.25 * Math.Cos(Time / 1.7); Shine = 0.86 + 0.12 * Math.Sin(Time / 1.3); }
+        }
+
+        static void Scans() {
+            var copper = Tint.Read("#D98A5B").Value;
+            Expect(copper.Hex == "D98A5B" && Tint.Read("12345") == null && Tint.Read("GGGGGG") == null && Tint.Read(null) == null, "reads and writes a color code");
+            Expect(copper.Rgb == "rgb(217, 138, 91)" && Tint.Read("FF0000").Value.Hsl == "hsl(0, 100%, 50%)" && Tint.Read("808080").Value.Hsl == "hsl(0, 0%, 50%)", "writes the other codes");
+            Expect(Tint.Read("E0231C").Value.Name == "Red" && Tint.Read("1F5FE0").Value.Name == "Blue" && Tint.Read("15306E").Value.WantsWhite && !Tint.Read("FFE11A").Value.WantsWhite, "knows the names of colors");
+            var roomRandom = new Random(3);
+            var room = Enumerable.Range(0, Shot.Wide * Shot.High).Select(i => new Tint(0.15 + roomRandom.NextDouble() * 0.4, 0.15 + roomRandom.NextDouble() * 0.35, 0.12 + roomRandom.NextDouble() * 0.3)).ToArray();
+            Shot Room(FakeCam cam) { cam.Drift(); return new Shot((c, r) => cam.See(room[r * Shot.Wide + c], 0.5)); }
+            var paper = Tint.Read("F0F0F0").Value;
+            // The thing in the middle, a hand below it, and paper around it that gets a little less light to the sides.
+            Shot Held(FakeCam cam, Tint thing, bool sheet) { cam.Drift(); return new Shot((c, r) => c >= 5 && c <= 10 && r >= 3 && r <= 8 ? cam.See(thing, 0.8) : c >= 6 && c <= 9 && r > 8 ? cam.See(Tint.Read("C08060").Value, 0.7) : sheet ? cam.See(paper, 0.8 - Math.Abs(c - 7.5) * 0.008) : cam.See(room[r * Shot.Wide + c], 0.5)); }
+            double worst = 0, sum = 0, before = 0;
+            var tried = 0;
+            foreach (var hex in new[] { "C8281E", "F2B632", "2C8C6A", "3A62C9", "8E3FA8", "D98A5B", "222222", "808080", "E8B7C8", "14542A" })
+                foreach (var curve in new[] { 0, 2.2 }) {
+                    var cam = new FakeCam(tried + 1) { Curve = curve };
+                    var eye = new Watcher();
+                    for (var i = 0; i < 60; i++) eye.Look(Room(cam));
+                    var state = eye.Now;
+                    Shot last = null;
+                    for (var i = 0; i < 80 && state != Watcher.Is.Found; i++) state = eye.Look(last = Held(cam, Tint.Read(hex).Value, true));
+                    Expect(state == Watcher.Is.Found && eye.Exact, hex + " is found on white paper");
+                    var off = eye.Color.Away(Tint.Read(hex).Value);
+                    worst = Math.Max(worst, off); sum += off; before += last.Middle.Away(Tint.Read(hex).Value); tried++;
+                }
+            Expect(sum / tried < 3.5 && worst < 9, $"a camera with moods still gives the right color ({sum / tried:0.0} off, worst {worst:0.0}, without paper {before / tried:0.0})");
+            Expect(before / tried > 2 * sum / tried, "white paper makes it better");
+            var one = new FakeCam(9);
+            var watch = new Watcher();
+            for (var i = 0; i < 60; i++) watch.Look(Room(one));
+            Expect(watch.Now == Watcher.Is.Waiting, "a room is no color");
+            Watcher.Is now = watch.Now;
+            for (var i = 0; i < 30; i++) now = watch.Look(Held(one, copper, false));
+            Expect(now == Watcher.Is.NoPaper, "asks for white paper");
+            watch.Rough = true;
+            for (var i = 0; i < 80 && now != Watcher.Is.Found; i++) now = watch.Look(Held(one, copper, false));
+            Expect(now == Watcher.Is.Found && !watch.Exact, "and scans without it when you want that, but says so");
+            watch.Again(watch.Color);
+            for (var i = 0; i < 30; i++) now = watch.Look(Held(one, copper, false));
+            Expect(now == Watcher.Is.TakeAway, "the same scan does not count twice");
+            var dots = new byte[640 * 480 * 4];
+            for (var i = 0; i < 640 * 480; i++) { dots[i * 4] = 40; dots[i * 4 + 1] = 90; dots[i * 4 + 2] = (byte)(i % 640 < 320 ? 200 : 100); }
+            var read = Shot.Read(dots, 640, 480);
+            Expect(read.Cells[0].Hex == "C85A28" && read.Cells[Shot.Wide - 1].Hex == "645A28" && read.Cells[Shot.Wide * Shot.High - 1].Hex == "645A28", "reads the dots of a picture");
+            var kept = Store.Now.Scan.Past;
+            Store.Now.Scan.Past = new List<string>();
+            foreach (var hex in new[] { "C8281E", "3A62C9", "C8281E" }) ScanPart.Remember(hex);
+            var list = string.Join(" ", Store.Now.Scan.Past);
+            ScanPart.Remember("2C8C6A", "3A62C9");
+            Expect(list == "C8281E 3A62C9" && string.Join(" ", Store.Now.Scan.Past) == "C8281E 2C8C6A", "a color is in the history once, and a better scan takes its place");
+            for (var i = 0; i < 90; i++) ScanPart.Remember(i.ToString("X6"));
+            Expect(Store.Now.Scan.Past.Count == 60, "the history has an end");
+            Store.Now.Scan.Past = kept;
+            Expect(ScanPart.Link("AB12CD") == "https://www.colorhexa.com/ab12cd", "links to a page of the color");
         }
 
         static void Letters() {
@@ -305,7 +372,7 @@ namespace Gimbal {
             first.Close();
             Store.Now.Added.Clear(); Store.Now.On.Clear();
             foreach (var p in PartInfo.All) { Store.Now.Added.Add(p.Id); Store.Now.On.Add(p.Id); }
-            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "look", "test", "about", "news", "feedback", "guides" }) {
+            foreach (var id in new[] { "apps", "welcome", "trackpad", "dock", "notch", "widgets", "windows", "clipboard", "wallpapers", "colors", "look", "test", "about", "news", "feedback", "guides" }) {
                 var w = new Launcher();
                 w.Open(id);
                 Save(dir, "page-" + id, (FrameworkElement)w.Content, 1040, id == "trackpad" ? 1500 : 760);
@@ -323,6 +390,7 @@ namespace Gimbal {
             }
             Store.Now.Skin = "dark";
             Look.Use(Store.Now);
+            foreach (var what in new[] { "aim", "paper", "hold", "result", "denied" }) { var w = new ScanWindow(true); Save(dir, "scan-" + what, w.Show(what), 1440, 900); w.Close(); }
             var s = new SetupWindow();
             s.Show_.Time = 7.3;
             Save(dir, "setup", (FrameworkElement)s.Content, 620, 620);

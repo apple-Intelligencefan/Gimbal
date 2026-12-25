@@ -11,13 +11,14 @@ struct ColorsRoot: View {
             case .starting: Color.white
             case .denied: Trouble(symbol: "camera.fill", title: "The Camera Is Off For Gimbal", line: "Switch on Gimbal Colors under Privacy & Security, Camera. Then scan again.", settings: true)
             case .missing: Trouble(symbol: "video.slash.fill", title: "No Camera", line: "This Mac has no camera that Gimbal can use, or its lid is closed. You can still open your color history in Gimbal.", settings: false)
+            case .hello: HelloView()
             case .aiming: AimView()
             case .pouring:
                 Color.white
                 if theme.motion { PourView(tint: model.tint, kind: model.pour, from: model.pouredAt, crown: model.crown) } else { model.tint.color.transition(.opacity) }
             case .result: ResultView()
             }
-            if let rest = model.crown.rest, ![.denied, .missing].contains(model.stage) {
+            if let rest = model.crown.rest, ![.denied, .missing, .hello].contains(model.stage) {
                 CrownPill(rest: rest)
             } else if let text = model.message {
                 note(text)
@@ -59,6 +60,56 @@ struct InkButton: ButtonStyle {
 
 // MARK: - Looking
 
+/// Gimbal's own red. These screens are white for the light, and a pale theme color would be gone on them.
+private let onWhite = Color(.sRGB, red: 0.88, green: 0.27, blue: 0.17, opacity: 1)
+
+/// Tells once what this Mac measures with, and how to hold things for that.
+struct HelloView: View {
+    @EnvironmentObject var model: ColorsModel
+    @ObservedObject private var theme = Theme.shared
+    private let ink = Color(.sRGB, red: 0.16, green: 0.11, blue: 0.09, opacity: 1)
+
+    private var steps: [(symbol: String, title: String, line: String)] {
+        model.gauge == .sensor
+            ? [("sensor.fill", "Close, Not Against It", "Hold it in front of the camera, two or three fingers away. Flat against the screen there is no light on it."),
+               ("doc.fill", "White Paper, Once", "The first time you hold up a white sheet. Your Mac learns its own light, and remembers it."),
+               ("moon.fill", "Dark For A Moment", "The screen goes dark for two seconds. The difference is your color, whatever lamp is on in the room.")]
+            : [("doc.fill", "On White Paper", "Lay the thing on a normal white sheet, and hold both in front of the camera."),
+               ("viewfinder", "White All Around", "The thing fills the ring, and the camera sees white on every side of it."),
+               ("hand.raised.fill", "Hold It Still", "One second is enough. The color is measured against the white, so the light in your room hardly matters.")]
+    }
+
+    var body: some View {
+        ZStack {
+            Color.white
+            VStack(spacing: 0) {
+                Image(systemName: model.gauge == .sensor ? "sensor.tag.radiowaves.forward.fill" : "camera.fill").font(.system(size: 44, weight: .semibold)).foregroundColor(onWhite).arrive(0, rise: -20)
+                Text(model.gauge == .sensor ? "Your Mac Has A Color Sensor" : "This Mac Measures With The Camera").font(.system(size: 36, weight: .bold)).foregroundColor(ink).padding(.top, 20).arrive(1)
+                Text(model.gauge == .sensor ? "It sits next to the camera and measures the light itself, so the color is far more exact. The camera stays off." : "It has no color sensor that Gimbal can read. With white paper in the picture, the camera gets close to the real color too.")
+                    .font(.system(size: 16)).foregroundColor(ink.opacity(0.68)).multilineTextAlignment(.center).frame(maxWidth: 620).padding(.top, 10).arrive(2)
+                HStack(alignment: .top, spacing: 18) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(systemName: step.symbol).font(.system(size: 22, weight: .semibold)).foregroundColor(onWhite).frame(height: 28)
+                            Text(step.title).font(.system(size: 16, weight: .bold)).foregroundColor(ink)
+                            Text(step.line).font(.system(size: 13)).foregroundColor(ink.opacity(0.68)).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(18).frame(width: 250, height: 170, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(ink.opacity(0.055)))
+                        .arrive(3 + i)
+                    }
+                }
+                .padding(.top, 36)
+                HStack(spacing: 10) {
+                    Button("Got It") { model.gotIt() }.buttonStyle(InkButton(ink: ink, strong: true))
+                    Button("Close") { model.onClose?() }.buttonStyle(InkButton(ink: ink))
+                }
+                .padding(.top, 34).arrive(6)
+            }
+        }
+    }
+}
+
 /// A white screen, because that is the lamp. The ring sits as close to the camera as it can, and shows what it sees.
 struct AimView: View {
     @EnvironmentObject var model: ColorsModel
@@ -66,28 +117,51 @@ struct AimView: View {
     private let ink = Color(.sRGB, red: 0.16, green: 0.11, blue: 0.09, opacity: 1)
 
     private var progress: Double {
-        if case .holding(let p) = model.state { return p }
+        if case .holding(let p) = model.moment { return p }
         return 0
     }
 
+    private var bySensor: Bool { model.gauge == .sensor }
+    /// The sensor measures now, and every bit of light from the screen counts.
+    private var dark: Bool { model.lamp != .white }
+
+    /// Plain colors, because the answer is told in those.
+    private var lamp: Color {
+        switch model.lamp {
+        case .white: return .white
+        case .black: return Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1)
+        case .red: return Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+        case .green: return Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
+        case .blue: return Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+        }
+    }
+
     private var title: String {
-        if model.measuring { return "Hold Up White Paper" }
-        switch model.state {
+        switch model.moment {
         case .room: return "One Moment"
         case .takeAway: return "Take It Away For A Moment"
         case .tooClose: return "A Little Further Away"
+        case .noPaper: return "Put White Paper Behind It"
+        case .glare: return "Too Much Light On The Paper"
         case .holding: return "Hold It Still"
-        default: return !model.tries.isEmpty ? "And Once More" : model.crown.isAway ? "Hold A Color In Front Of The Camera" : "Hold A Color Up Here"
+        case .waiting:
+            if model.learning { return "Hold Up White Paper First" }
+            if !model.tries.isEmpty { return "And Once More" }
+            return bySensor ? "Hold A Color Up Here" : "Hold It Up On White Paper"
         }
     }
 
     private var line: String {
-        switch model.state {
+        switch model.moment {
         case .room: return "Keep the space in front of the camera free."
-        case .takeAway: return "Scan \(model.tries.count + 1) starts when it is gone."
-        case .waiting where model.already: return "Already holding something? Take it away for a second, and hold it up again."
-        case .tooClose: return "Against the lens it is dark. A hand's width away works best."
-        default: return "\(spot), a hand's width away, so that it fills the ring."
+        case .takeAway: return model.tries.isEmpty ? "The next scan starts when it is gone." : "Scan \(model.tries.count + 1) starts when it is gone."
+        case .tooClose: return bySensor ? "Against the screen it is dark. Two or three fingers away works best." : "Against the lens it is dark."
+        case .noPaper: return "The camera measures the color against the white around it. A normal sheet of paper is perfect."
+        case .glare: return "Tilt it a little, or hold it further away."
+        case .holding where model.learning: return "The screen goes dark and then slowly red, green and blue. This is only once."
+        case .holding where bySensor: return "The screen goes dark for a moment."
+        case .waiting where model.learning: return "\(spot), two or three fingers away. Your Mac learns its own light from it, and remembers that."
+        default: return bySensor ? "\(spot), two or three fingers away." : "Lay the thing on a white sheet. \(spot), so that you see white all around it."
         }
     }
 
@@ -101,24 +175,29 @@ struct AimView: View {
         }
     }
 
-    /// How far the ring stays from the top.
+    /// How far the ring stays from the top. For the sensor it leaves the light close to the camera alone.
     private var room: CGFloat {
         switch model.crown {
-        case .notch(_, let h), .island(_, let h): return CGFloat(h + Crown.hang) + 28
-        case .webcam: return 72
+        case .notch(_, let h), .island(_, let h): return CGFloat(h + Crown.hang) + (bySensor ? 190 : 28)
+        case .webcam: return bySensor ? 230 : 72
         case .away: return 0
         }
     }
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.white
-            CrownWaves(crown: model.crown, color: model.live.color)
+            lamp
+            // Waves are light too, so they wait while the sensor measures.
+            if !bySensor || model.moment == .waiting { CrownWaves(crown: model.crown, color: bySensor ? ink.opacity(0.35) : model.live.color) }
             VStack(spacing: 0) {
                 if model.crown.isAway { Spacer() }
                 ZStack {
-                    Circle().fill(model.live.color).frame(width: 178, height: 178)
-                        .animation(theme.quick, value: model.live)
+                    if bySensor {
+                        Text(progress > 0 ? "\(Int(progress * 100))%" : "").font(.system(size: 40, weight: .bold).monospacedDigit()).foregroundColor(onWhite)
+                    } else {
+                        Circle().fill(model.live.color).frame(width: 178, height: 178)
+                            .animation(theme.quick, value: model.live)
+                    }
                     Canvas { context, size in
                         // One dot per picture it was still for.
                         for i in 0..<48 {
@@ -126,17 +205,18 @@ struct AimView: View {
                             let r = Double(size.width) / 2 - 8, d = on ? 10.0 : 5.0
                             let p = CGPoint(x: Double(size.width) / 2 + cos(a) * r, y: Double(size.height) / 2 + sin(a) * r)
                             context.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)),
-                                         with: .color(on ? theme.hot : ink.opacity(0.22)))
+                                         with: .color(on ? onWhite : ink.opacity(0.22)))
                         }
                     }
-                    .frame(width: 232, height: 232)
+                    .frame(width: bySensor ? 170 : 232, height: bySensor ? 170 : 232)
                 }
+                .opacity(dark ? 0.3 : 1)
                 .arrive(0, rise: -40, from: 0.8)
                 .padding(.top, room)
-                Text(title).font(.system(size: 34, weight: .bold)).foregroundColor(ink).id(title).transition(.opacity.combined(with: .scale(scale: 0.94))).padding(.top, 26)
-                    .animation(theme.spring, value: title)
-                Text(line).font(.system(size: 16)).foregroundColor(ink.opacity(0.65)).padding(.top, 8)
-                if model.settings.threeTimes {
+                Text(title).font(.system(size: 34, weight: .bold)).foregroundColor(dark ? .white : ink).id(title).transition(.opacity.combined(with: .scale(scale: 0.94))).padding(.top, 26)
+                    .animation(theme.spring, value: title).opacity(dark ? 0.35 : 1)
+                Text(line).font(.system(size: 16)).foregroundColor(dark ? .white : ink.opacity(0.65)).multilineTextAlignment(.center).frame(maxWidth: 720).padding(.top, 8).opacity(dark ? 0.35 : 1)
+                if model.settings.threeTimes && !dark {
                     HStack(spacing: 14) {
                         ForEach(0..<3, id: \.self) { i in
                             Circle().fill(i < model.tries.count ? model.tries[i].color : Color.clear)
@@ -146,13 +226,19 @@ struct AimView: View {
                     .padding(.top, 24)
                 }
                 Spacer()
-                if !model.book.entries.isEmpty { HistoryStrip(ink: ink).padding(.bottom, 24) }
-                HStack(spacing: 10) {
-                    Button(model.white == nil ? "Measure White Paper" : "Measure White Again") { model.measureWhite() }.buttonStyle(InkButton(ink: ink))
-                        .help("Makes the colors more exact in the light where you sit.")
-                    Button("Close") { model.onClose?() }.buttonStyle(InkButton(ink: ink))
+                if !dark {
+                    if !model.book.entries.isEmpty { HistoryStrip(ink: ink).padding(.bottom, 24) }
+                    HStack(spacing: 10) {
+                        if bySensor && !model.learning {
+                            Button("Learn White Paper Again") { model.learnAgain() }.buttonStyle(InkButton(ink: ink)).help("For when the colors look off. It takes ten seconds.")
+                        }
+                        if model.needsPaper {
+                            Button("Scan Without Paper") { model.withoutPaper() }.buttonStyle(InkButton(ink: ink)).help("Quicker, but the camera only guesses then.")
+                        }
+                        Button("Close") { model.onClose?() }.buttonStyle(InkButton(ink: ink))
+                    }
+                    .padding(.bottom, 34)
                 }
-                .padding(.bottom, 34)
             }
         }
     }
@@ -202,7 +288,7 @@ struct ResultView: View {
     private var content: some View {
         VStack(spacing: 0) {
             Spacer()
-            Text(model.tint.name).font(.system(size: 22, weight: .semibold)).foregroundColor(ink.opacity(0.75)).arrive(1)
+            Text(model.exact ? model.tint.name : "Around \(model.tint.name)").font(.system(size: 22, weight: .semibold)).foregroundColor(ink.opacity(0.75)).arrive(1)
             DotText(text: "#" + model.tint.hex, color: ink).frame(width: 640, height: 118).arrive(0, rise: -30, from: 0.9).padding(.top, 20)
                 .accessibilityLabel("#" + model.tint.hex)
             HStack(spacing: 10) {
@@ -211,6 +297,9 @@ struct ResultView: View {
                 }
             }
             .arrive(3).padding(.top, 30)
+            if !model.exact {
+                Text("Without white paper the camera only guesses. Scan it again on a white sheet for the real color.").font(.system(size: 14)).foregroundColor(ink.opacity(0.75)).padding(.top, 16)
+            }
             if model.apart > 12 {
                 Text("The three scans differ a lot. Hold it a little closer, or scan again.").font(.system(size: 14)).foregroundColor(ink.opacity(0.75)).padding(.top, 16)
             }

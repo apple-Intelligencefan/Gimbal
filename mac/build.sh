@@ -269,9 +269,11 @@ work() {
   strip -x "$OUT/Gimbal" "$OUT/Gimbal Settings" "$OUT/Gimbal Parts" "$OUT/Gimbal Files" "$OUT/Gimbal Cargo" "$OUT/Gimbal Colors" "$OUT/Cargo Door"
 
   echo "== Checking that the pad moves with your finger"
-  "$OUT/Gimbal" --check-pad || echo "  The pad did not keep up. On a sleeping screen that is normal."
+  # Nor does anything appear on the screen at night.
+  [ -e tools/night ] || "$OUT/Gimbal" --check-pad || echo "  The pad did not keep up. On a sleeping screen that is normal."
   # Once more when it fails: somebody may be turning the volume right now. GitHub's computers have no screen and no speaker.
-  "$OUT/Gimbal" --check-edges || { sleep 2; "$OUT/Gimbal" --check-edges; } || [ -n "${CI:-}" ] || { echo "An edge of the trackpad turns the wrong thing."; exit 1; }
+  # With tools/night there, somebody sleeps next to this Mac: the sound and the brightness stay alone.
+  [ -e tools/night ] || "$OUT/Gimbal" --check-edges || { sleep 2; "$OUT/Gimbal" --check-edges; } || [ -n "${CI:-}" ] || { echo "An edge of the trackpad turns the wrong thing."; exit 1; }
 
   if [ -n "$NUMBER$PUBLIC" ] && [ -e tools/pictures ]; then
     echo "== Drawing pictures of every screen"
@@ -279,7 +281,7 @@ work() {
     for one in Settings Parts Files Cargo Colors; do "$OUT/Gimbal $one" --pictures "$PWD/$OUT/pictures" || echo "  no pictures of $one"; done
   fi
 
-  if [ -n "$NUMBER" ] && [ -e tools/trial ]; then
+  if [ -n "$NUMBER" ] && [ -e tools/trial ] && [ ! -e tools/night ]; then
     echo "== A short trial of the visible apps"
     "$OUT/Gimbal Parts" --trial
   fi

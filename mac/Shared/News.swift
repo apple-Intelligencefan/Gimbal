@@ -17,6 +17,12 @@ enum News {
     }
 
     static let all: [Release] = [
+        Release(version: "1.4.1", day: "25 December 2026", items: [
+            Item(symbol: "sensor.fill", title: "A New Way To Measure", line: "The colors were far off. A Mac with a color sensor now measures the light itself, with the camera off. It learns white paper once."),
+            Item(symbol: "doc.fill", title: "White Paper Behind It", line: "A Mac without that sensor uses the camera, and compares the color with the white paper around it."),
+            Item(symbol: "sun.max.fill", title: "Your Screen Comes Back", line: "Brightness, Night Shift and True Tone are put back the way you had them after a scan."),
+            Item(symbol: "info.circle.fill", title: "It Tells You Which", line: "Color Scan says if your Mac has the sensor, and how to hold things for it."),
+        ]),
         Release(version: "1.4.0", day: "25 December 2026", items: [
             Item(symbol: "camera.filters", title: "Color Scan", line: "A new app. Hold something up to the camera, and its color flows out of the notch or the camera over your whole screen. The code is on your clipboard at once."),
             Item(symbol: "sun.max.fill", title: "Brightness Is Brightness", line: "The left edge of the trackpad turned the volume. Now it really turns the brightness, and the notch also sees the Touch Bar."),
