@@ -89,6 +89,7 @@ struct CrownPill: View {
         case .room: return "One Moment"
         case .takeAway: return "Take It Away"
         case .tooClose: return "Too Close"
+        case .tooFar: return "Closer"
         case .holding: return "Hold Still"
         case .noPaper: return "White Paper"
         case .glare: return "Too Bright"

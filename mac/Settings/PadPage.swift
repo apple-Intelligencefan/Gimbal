@@ -5,7 +5,7 @@ struct PadPage: View {
     @StateObject private var live = LiveFingers()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 PageTitle(title: "Pad", line: "Click a part of the trackpad to choose what it does.")
                 Spacer()

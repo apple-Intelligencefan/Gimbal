@@ -7,7 +7,7 @@ final class ColorsModel: ObservableObject {
     /// What this Mac measures with.
     enum Gauge { case sensor, camera }
     /// What you have to do now, the same for both.
-    enum Moment: Equatable { case room, waiting, takeAway, tooClose, noPaper, glare, holding(Double) }
+    enum Moment: Equatable { case room, waiting, takeAway, tooClose, tooFar, noPaper, glare, holding(Double) }
     enum Paper: String, CaseIterable, Identifiable {
         case plain = "Plain", glow = "Soft Glow", dots = "Dots"
         var id: String { rawValue }
@@ -192,10 +192,16 @@ final class ColorsModel: ObservableObject {
         case .waiting: show(.waiting)
         case .takeAway: show(.takeAway)
         case .tooClose: show(.tooClose)
+        case .tooFar:
+            if moment != .tooFar {
+                ScanLog.add("too far", feeler, "")
+                Haptic.tap(.line)
+            }
+            show(.tooFar)
         case .holding(let part): show(.holding(part))
         case .found(let raw):
-            ScanLog.add("sensor", feeler, raw.hex)
-            take(raw, exact: true)
+            ScanLog.add(feeler.doubtful ? "sensor anyway" : "sensor", feeler, raw.hex)
+            take(raw, exact: !feeler.doubtful)
             if stage == .aiming { feeler.again() }
         case .learned(let paper):
             ScanLog.add("learned", feeler, "")
@@ -213,6 +219,12 @@ final class ColorsModel: ObservableObject {
             lamp = feeler.lamp
             Lamp.keep()
         }
+    }
+
+    /// Something small never covers the sensor. Then the color is only about right, and the result says so.
+    func measureAnyway() {
+        feeler.goOn()
+        show(.waiting)
     }
 
     func learnAgain() {

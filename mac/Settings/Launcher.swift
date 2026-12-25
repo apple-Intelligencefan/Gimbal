@@ -19,8 +19,9 @@ struct PartIcon: View {
             shape.fill(LinearGradient(
                 colors: lit ? [model.hot, model.warm.opacity(0.75)] : [Ink.veil.opacity(0.14), Ink.veil.opacity(0.05)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            Circle().fill(Color.white.opacity(lit ? 0.22 : 0.08)).frame(width: size * 1.1, height: size * 0.8)
-                .offset(x: -size * 0.15, y: -size * 0.45).blur(radius: size * 0.06)
+            // Soft at its edge by itself: a blur for every icon is slow while you scroll.
+            Ellipse().fill(EllipticalGradient(stops: [.init(color: .white.opacity(lit ? 0.22 : 0.08), location: 0.8), .init(color: .white.opacity(0), location: 1)]))
+                .frame(width: size * 1.22, height: size * 0.92).offset(x: -size * 0.15, y: -size * 0.45)
             Image(systemName: part.symbol).font(.system(size: size * 0.42, weight: .bold)).foregroundColor(lit ? Ink.back : Ink.sand)
         }
         .frame(width: size, height: size)
@@ -142,7 +143,7 @@ struct RootView: View {
             VStack(spacing: 0) {
                 if needsPermission { PermissionBar() }
                 ScrollView {
-                    page.arrive().padding(26).frame(maxWidth: .infinity, alignment: .topLeading)
+                    page.arrive(from: 1).padding(26).frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .id(model.place)
             }

@@ -141,6 +141,7 @@ struct AimView: View {
         case .room: return "One Moment"
         case .takeAway: return "Take It Away For A Moment"
         case .tooClose: return "A Little Further Away"
+        case .tooFar: return "Hold It Closer"
         case .noPaper: return "Put White Paper Behind It"
         case .glare: return "Too Much Light On The Paper"
         case .holding: return "Hold It Still"
@@ -156,12 +157,13 @@ struct AimView: View {
         case .room: return "Keep the space in front of the camera free."
         case .takeAway: return model.tries.isEmpty ? "The next scan starts when it is gone." : "Scan \(model.tries.count + 1) starts when it is gone."
         case .tooClose: return bySensor ? "Against the screen it is dark. Two or three fingers away works best." : "Against the lens it is dark."
+        case .tooFar: return "The light in your room gets in beside it, so the color would be wrong. Two fingers from the screen, flat, and right over the sensor next to the camera."
         case .noPaper: return "The camera measures the color against the white around it. A normal sheet of paper is perfect."
         case .glare: return "Tilt it a little, or hold it further away."
         case .holding where model.learning: return "The screen goes dark and then slowly red, green and blue. This is only once."
         case .holding where bySensor: return "The screen goes dark for a moment."
         case .waiting where model.learning: return "\(spot), two or three fingers away. Your Mac learns its own light from it, and remembers that."
-        default: return bySensor ? "\(spot), two or three fingers away." : "Lay the thing on a white sheet. \(spot), so that you see white all around it."
+        default: return bySensor ? "\(spot), two or three fingers away. The sensor is right next to it, and the camera itself stays off." : "Lay the thing on a white sheet. \(spot), so that you see white all around it."
         }
     }
 
@@ -232,6 +234,9 @@ struct AimView: View {
                         if bySensor && !model.learning {
                             Button("Learn White Paper Again") { model.learnAgain() }.buttonStyle(InkButton(ink: ink)).help("For when the colors look off. It takes ten seconds.")
                         }
+                        if model.moment == .tooFar && !model.learning {
+                            Button("Measure Anyway") { model.measureAnyway() }.buttonStyle(InkButton(ink: ink)).help("For something small. The color is only about right then.")
+                        }
                         if model.needsPaper {
                             Button("Scan Without Paper") { model.withoutPaper() }.buttonStyle(InkButton(ink: ink)).help("Quicker, but the camera only guesses then.")
                         }
@@ -298,7 +303,7 @@ struct ResultView: View {
             }
             .arrive(3).padding(.top, 30)
             if !model.exact {
-                Text("Without white paper the camera only guesses. Scan it again on a white sheet for the real color.").font(.system(size: 14)).foregroundColor(ink.opacity(0.75)).padding(.top, 16)
+                Text(model.gauge == .sensor ? "The light in your room got in beside it, so this is only about right. Hold it closer for the real color." : "Without white paper the camera only guesses. Scan it again on a white sheet for the real color.").font(.system(size: 14)).foregroundColor(ink.opacity(0.75)).padding(.top, 16)
             }
             if model.apart > 12 {
                 Text("The three scans differ a lot. Hold it a little closer, or scan again.").font(.system(size: 14)).foregroundColor(ink.opacity(0.75)).padding(.top, 16)

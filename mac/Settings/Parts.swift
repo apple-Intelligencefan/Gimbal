@@ -131,6 +131,8 @@ struct DotField: View {
         Canvas { context, size in
             let columns = max(1, Int(size.width / gap)), rows = max(1, Int(size.height / gap))
             let dx = size.width / CGFloat(columns), dy = size.height / CGFloat(rows)
+            // The calm dots are one drawing together.
+            var calm = Path()
             for r in 0..<rows {
                 for c in 0..<columns {
                     let p = CGPoint(x: (CGFloat(c) + 0.5) * dx, y: (CGFloat(r) + 0.5) * dy)
@@ -140,10 +142,11 @@ struct DotField: View {
                         glow = max(glow, 1 - Double(far) / 58)
                     }
                     let d: CGFloat = 2.2 + 2.6 * CGFloat(glow)
-                    let dot = Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d))
-                    context.fill(dot, with: .color(glow > 0 ? color.opacity(0.35 + 0.65 * glow) : Ink.dot.opacity(0.7)))
+                    let box = CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)
+                    if glow > 0 { context.fill(Path(ellipseIn: box), with: .color(color.opacity(0.35 + 0.65 * glow))) } else { calm.addEllipse(in: box) }
                 }
             }
+            context.fill(calm, with: .color(Ink.dot.opacity(0.7)))
         }
         .accessibilityHidden(true)
     }

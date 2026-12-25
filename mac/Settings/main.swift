@@ -66,6 +66,9 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Palette.ink
+        // Normal colors are plenty here, and half the work of the deep ones.
+        window.depthLimit = .twentyfourBitRGB
+        window.colorSpace = .sRGB
         window.minSize = NSSize(width: 1000, height: 620)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: RootView().environmentObject(model).environmentObject(model.tester))

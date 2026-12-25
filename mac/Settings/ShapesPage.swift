@@ -9,7 +9,7 @@ struct ShapesPage: View {
     private let columns = [GridItem(.adaptive(minimum: 270), spacing: 14)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 PageTitle(title: "Shapes", line: "Draw one in the middle of the pad. The bright dot is where you start.")
                 Spacer()

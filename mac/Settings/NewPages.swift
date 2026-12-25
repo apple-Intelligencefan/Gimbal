@@ -52,7 +52,7 @@ struct NewsPage: View {
     @EnvironmentObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             PageTitle(title: "What's New", line: "Everything that changed, version by version.")
             UpdateCard()
             if model.update.phase == .waiting || model.update.busy, !model.update.notes.isEmpty {
@@ -129,7 +129,7 @@ struct PlayersPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Music App", line: "The app that play, next and skip are for.")
             Plate {
                 VStack(spacing: 4) {
@@ -468,7 +468,7 @@ struct ColorsPage: View {
 
     var body: some View {
         let colors = $model.config.parts.colors
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 Button { model.openColors() } label: { Label("Scan A Color", systemImage: "camera.filters") }.buttonStyle(SoftButton(color: model.hot, strong: true))
                 Text("Opens on top of your whole screen. Esc closes it.").font(.system(size: 12)).foregroundColor(Ink.muted)

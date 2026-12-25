@@ -17,6 +17,10 @@ enum News {
     }
 
     static let all: [Release] = [
+        Release(version: "1.4.3", day: "25 December 2026", items: [
+            Item(symbol: "speedometer", title: "This Window Is Quick Again", line: "The moving background made it slow. It takes far less now, and scrolling never waits for it."),
+            Item(symbol: "arrow.down.right.and.arrow.up.left", title: "Color Scan Says Closer", line: "Held too far away, the light in your room mixes in and the color is wrong. Now it asks you to come closer first."),
+        ]),
         Release(version: "1.4.2", day: "25 December 2026", items: [
             Item(symbol: "checkmark.seal.fill", title: "A New License", line: "Gimbal stays free to use. Changing it or publishing copies is not allowed. The rules are on its GitHub page."),
         ]),

@@ -48,7 +48,6 @@ struct AgentStatus: Equatable {
 
 /// What the second process says about itself.
 struct PartsStatus: Equatable {
-    var answered = Date.distantPast
     var memory = 0.0
     var cpu = 0.0
     var uptime = 0.0
@@ -89,6 +88,7 @@ final class SettingsModel: ObservableObject {
     private var lastPast = Date.distantPast
     private var clock: Timer?
     private var answeredAt = Date.distantPast
+    private var partsAnsweredAt = Date.distantPast
 
     /// Example choices for the pictures. They never reach the settings file.
     private let demo: Bool
@@ -118,7 +118,14 @@ final class SettingsModel: ObservableObject {
         ping()
     }
 
-    var palette: Palette { Palette(config.look) }
+    /// Every row asks for these, so they are only worked out when you choose another color.
+    var palette: Palette {
+        if let ready = mixed, ready.look == config.look { return ready.palette }
+        let new = Palette(config.look)
+        mixed = (config.look, new)
+        return new
+    }
+    private var mixed: (look: Look, palette: Palette)?
     var hot: Color { Color(nsColor: palette.hot) }
     var warm: Color { Color(nsColor: palette.warm) }
 
@@ -236,20 +243,21 @@ final class SettingsModel: ObservableObject {
     private func readParts(_ info: [AnyHashable: Any]?) {
         func text(_ key: String) -> String { info?[key] as? String ?? "" }
         var new = PartsStatus()
-        new.answered = Date()
+        partsAnsweredAt = Date()
         new.memory = Double(text("memory")) ?? 0
         new.cpu = Double(text("cpu")) ?? 0
         new.uptime = Double(text("uptime")) ?? 0
         new.trusted = text("trusted") == "1"
         new.on = text("on").split(separator: ",").compactMap { Part(rawValue: String($0)) }
-        parts = new
+        if !parts.on.isEmpty && place != .about { (new.memory, new.cpu, new.uptime) = (parts.memory, parts.cpu, parts.uptime) }
+        if new != parts { parts = new }
     }
 
     // MARK: The background app
 
     func ping() {
         if Date().timeIntervalSince(answeredAt) > 5 && status.running { status = AgentStatus() }
-        if Date().timeIntervalSince(parts.answered) > 6 && !parts.on.isEmpty { parts = PartsStatus() }
+        if Date().timeIntervalSince(partsAnsweredAt) > 6 && !parts.on.isEmpty { parts = PartsStatus() }
         DistributedNotificationCenter.default().postNotificationName(
             GB.ping, object: nil, userInfo: nil, deliverImmediately: true)
         let now = UpdateState.load()
@@ -288,11 +296,16 @@ final class SettingsModel: ObservableObject {
     private func read(_ info: [AnyHashable: Any]?) {
         func text(_ key: String) -> String { info?[key] as? String ?? "" }
         answeredAt = Date()
-        let new = AgentStatus(
+        var new = AgentStatus(
             running: true, trusted: text("trusted") == "1", touch: text("touch") == "1",
             memory: Double(text("memory")) ?? 0, cpu: Double(text("cpu")) ?? 0,
             uptime: Double(text("uptime")) ?? 0, icon: text("icon") == "1", login: text("login") == "1",
             volume: Double(text("volume")), light: Double(text("light")), battery: Int(text("battery")))
+        // These change every time, and only About shows them. Anywhere else they made the whole window draw itself again.
+        if status.running && place != .about {
+            (new.memory, new.cpu, new.uptime) = (status.memory, status.cpu, status.uptime)
+            if place != .test { (new.volume, new.light) = (status.volume, status.light) }
+        }
         if new != status { status = new }
     }
 
@@ -465,7 +478,17 @@ enum AppInfo {
         let name: String
     }
 
+    /// Every button on the pad has this menu, and asking macOS each time is slow.
     static func running() -> [Running] {
+        if Date().timeIntervalSince(askedAt) < 10 { return open }
+        askedAt = Date()
+        open = ask()
+        return open
+    }
+    private static var open: [Running] = []
+    private static var askedAt = Date.distantPast
+
+    private static func ask() -> [Running] {
         var seen = Set<String>()
         var out: [Running] = []
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {

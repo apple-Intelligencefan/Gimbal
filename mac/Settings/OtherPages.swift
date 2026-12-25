@@ -6,7 +6,7 @@ struct ReadyPage: View {
     private let columns = [GridItem(.adaptive(minimum: 230), spacing: 14)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Ready Made", line: "Start from one of these \(PadTemplate.all.count) pads, then change anything.")
             ForEach(PadTemplate.Kind.allCases, id: \.self) { kind in
                 Text(kind.rawValue).font(.system(size: 14, weight: .bold)).foregroundColor(model.hot)
@@ -78,7 +78,7 @@ struct SwitchesPage: View {
     @EnvironmentObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Switches", line: "Everything the trackpad can do, in one list. Switch off what you do not need.")
             group("The Pad", pad)
             group("How It Behaves", behaviour)
@@ -166,7 +166,7 @@ struct KeyPage: View {
     private let columns = [GridItem(.adaptive(minimum: 110), spacing: 10)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Key", line: "The pad opens with \(model.config.trigger.title). Pick whatever your thumb likes best.")
             Plate {
                 VStack(alignment: .leading, spacing: 12) {
@@ -227,8 +227,9 @@ struct LookPage: View {
             set: { model.config.look.customHex = NSColor($0).hex })
     }
 
+    @State private var pointedAt: BackdropKind?
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Look", line: "The color and the glass of every app in Gimbal.")
             Plate {
                 VStack(alignment: .leading, spacing: 12) {
@@ -270,7 +271,7 @@ struct LookPage: View {
 
     private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
 
-    /// A small window onto every background, moving like the real one.
+    /// A small window onto every background. It moves when it is the chosen one, or under the pointer: twelve at once is slow.
     private func behind(_ kind: BackdropKind) -> some View {
         let chosen = model.config.look.backdrop == kind, shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         return Button {
@@ -278,13 +279,14 @@ struct LookPage: View {
             withAnimation(Theme.shared.spring) { model.config.look.backdrop = kind }
         } label: {
             VStack(spacing: 6) {
-                BackdropView(kind: kind, moves: model.config.look.backdropMoves, small: true).frame(height: 78).clipShape(shape)
+                BackdropView(kind: kind, moves: model.config.look.backdropMoves && (chosen || pointedAt == kind), small: true).frame(height: 78).clipShape(shape)
                     .overlay(shape.strokeBorder(chosen ? model.hot : Ink.veil.opacity(0.18), lineWidth: chosen ? 3 : 1))
                 Text(kind.title).font(.system(size: 11.5, weight: .semibold)).foregroundColor(chosen ? Ink.sand : Ink.muted)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).lifts(1.04).accessibilityAddTraits(chosen ? .isSelected : [])
+        .onHover { on in if on { pointedAt = kind } else if pointedAt == kind { pointedAt = nil } }
     }
 
     private func swatch(_ theme: ThemeName) -> some View {
@@ -345,7 +347,7 @@ struct DisplayPage: View {
     @EnvironmentObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Display", line: "What you see on the screen while the pad is open.")
             Plate {
                 VStack(alignment: .leading, spacing: 4) {
@@ -375,7 +377,7 @@ struct FeelPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             PageTitle(title: "Feel", line: "Fine tune the pad to your hands.")
             Plate {
                 VStack(alignment: .leading, spacing: 4) {
@@ -409,7 +411,7 @@ struct QuietPage: View {
     @EnvironmentObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 PageTitle(title: "Quiet Apps", line: "The pad never opens in these apps. Handy for games.")
                 Spacer()

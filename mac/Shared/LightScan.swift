@@ -83,6 +83,8 @@ struct SensorWatcher {
         case waiting
         case takeAway
         case tooClose
+        /// The light of the room gets in beside it, so the color would be wrong.
+        case tooFar
         case holding(Double)
         case found(Tint)
         case learned(PaperLamp)
@@ -108,11 +110,21 @@ struct SensorWatcher {
     private var mustGo = false
     private var goneSince: Double?
     private var emptySince: Double?
+    /// The light when it was too far away. The next try starts when that changes.
+    private var farLook: Glow?
+    private var farSince = 0.0
+    /// Measure it anyway: for something too small to cover the sensor.
+    private(set) var anyway = false
+    /// That is how the last one was measured, so its color is only about right.
+    private(set) var doubtful = false
+
+    /// White paper in the hand leaves about a third of the light of the room. Too far away it was half and more, and every scan another color.
+    static let most = 0.4
 
     init(paper: PaperLamp?) { self.paper = paper }
 
-    /// The steps after white.
-    private var steps: [Lamp] { paper == nil ? [.black, .red, .green, .blue] : [.black] }
+    /// The steps after white. White once more at the end tells if you moved meanwhile.
+    private var steps: [Lamp] { paper == nil ? [.black, .red, .green, .blue] : [.black, .white] }
 
     mutating func look(_ glow: Glow, at t: Double) -> State {
         recent.append((t, glow))
@@ -126,7 +138,13 @@ struct SensorWatcher {
             guard let calm = settled(t, start, least: 2.2, most: 5) else { return state }
             if base == nil { base = calm }
             phase = .wait
-            state = mustGo ? .takeAway : .waiting
+            if farLook != nil {
+                farLook = calm
+                farSince = t
+                state = .tooFar
+            } else {
+                state = mustGo ? .takeAway : .waiting
+            }
         case .wait: wait(glow, t)
         case .measure: measure(t, start)
         }
@@ -161,8 +179,18 @@ struct SensorWatcher {
             // The light in the room changes slowly, and that is no thing.
             base = room * 0.98 + glow * 0.02
             there = []
+            farLook = nil
             state = .waiting
             return
+        }
+        if let far = farLook {
+            // Not dark again and again while nothing changes.
+            let moved = abs(glow.y - far.y) > max(1, far.y * 0.08) || glow.shadeAway(far) > 0.01
+            guard moved || t - farSince > 8 else {
+                state = .tooFar
+                return
+            }
+            farLook = nil
         }
         if there.isEmpty { thereSince = t }
         there.append(glow)
@@ -196,12 +224,48 @@ struct SensorWatcher {
             state = .holding(progress((t - start) / 2.6))
             return
         }
+        if lamp == .white, let first = looks[.white] {
+            guard abs(calm.y - first.y) <= max(1, first.y * 0.1), calm.shadeAway(first) <= 0.02 else {
+                // Far in one half and close in the other makes a color that is nowhere.
+                there = []
+                phase = .wait
+                state = .holding(0)
+                return
+            }
+            looks[.white] = (first + calm) * 0.5
+            finish()
+            return
+        }
         looks[lamp] = calm
+        if lamp == .black {
+            doubtful = leaks(calm)
+            if doubtful && !(anyway && paper != nil) {
+                farLook = looks[.white]
+                lamp = .white
+                since = nil
+                recent = []
+                there = []
+                phase = .settle
+                state = .tooFar
+                return
+            }
+        }
         if let i = steps.firstIndex(of: lamp), i + 1 < steps.count {
             next(steps[i + 1], t)
             return
         }
         finish()
+    }
+
+    mutating func goOn() {
+        anyway = true
+        farLook = nil
+    }
+
+    /// In the dark there is no light to get in, and nothing to tell it by.
+    private func leaks(_ black: Glow) -> Bool {
+        guard let room = base, room.y > 3 else { return false }
+        return black.y / room.y > SensorWatcher.most
     }
 
     private mutating func finish() {
@@ -231,6 +295,7 @@ struct SensorWatcher {
         there = []
         goneSince = nil
         emptySince = nil
+        farLook = nil
         mustGo = base != nil
         state = base == nil ? .room : .takeAway
     }

@@ -59,7 +59,7 @@ struct WallpapersPage: View {
 
     var body: some View {
         let walls = $model.config.parts.wallpapers
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     ChoiceRow(title: "Changes By Itself", items: Shuffle.allCases, name: { $0.title }, choice: walls.shuffle)

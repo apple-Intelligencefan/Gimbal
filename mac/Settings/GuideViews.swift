@@ -203,7 +203,7 @@ struct GuidesPage: View {
     private let columns = [GridItem(.adaptive(minimum: 236), spacing: 14)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             if let guide = id.flatMap(Guides.of) {
                 HStack(spacing: 12) {
                     Button { model.place = .guides(nil) } label: { Label("All Tutorials", systemImage: "chevron.left") }.buttonStyle(SoftButton(color: model.hot))

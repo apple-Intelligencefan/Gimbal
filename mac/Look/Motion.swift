@@ -103,9 +103,15 @@ struct BackdropView: View {
     var body: some View {
         let still = !moves || !theme.motion || kind.stands || active == .inactive || Pictures.folder != nil
         // Twenty pictures a second is enough for something this slow.
-        TimelineView(.animation(minimumInterval: small ? 1.0 / 12 : 1.0 / 20, paused: still)) { now in
-            Canvas { context, size in
-                BackdropPainter(hot: theme.hot, warm: theme.warm, u: small ? 0.42 : 1).draw(kind, context, Double(size.width), Double(size.height), 6 + now.date.timeIntervalSince(began))
+        let painter = BackdropPainter(hot: theme.hot, warm: theme.warm, u: small ? 0.42 : 1)
+        ZStack {
+            // The big soft glow stands still, so it is drawn once.
+            Canvas { context, size in painter.glow(kind, context, Double(size.width), Double(size.height)) }
+            TimelineView(.animation(minimumInterval: small ? 1.0 / 12 : 1.0 / 20, paused: still)) { now in
+                // Beside the main work, so scrolling and clicking never wait for it.
+                Canvas(rendersAsynchronously: Pictures.folder == nil) { context, size in
+                    painter.draw(kind, context, Double(size.width), Double(size.height), 6 + now.date.timeIntervalSince(began))
+                }
             }
         }
         .background(paint ?? Ink.back)
@@ -131,10 +137,15 @@ struct BackdropPainter {
 
     private func dot(_ x: Double, _ y: Double, _ r: Double) -> CGRect { CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2) }
 
-    func draw(_ kind: BackdropKind, _ g: GraphicsContext, _ w: Double, _ h: Double, _ t: Double) {
+    /// The part that never moves.
+    func glow(_ kind: BackdropKind, _ g: GraphicsContext, _ w: Double, _ h: Double) {
         guard kind != .plain, w > 4, h > 4 else { return }
         blob(g, hot, 0.30, w * 0.92, h * 0.06, w * 0.62)
         blob(g, warm, 0.20, w * 0.18, h * 1.02, w * 0.7)
+    }
+
+    func draw(_ kind: BackdropKind, _ g: GraphicsContext, _ w: Double, _ h: Double, _ t: Double) {
+        guard kind != .plain, w > 4, h > 4 else { return }
         switch kind {
         case .plain: break
         case .glow: floor(g, w, h)

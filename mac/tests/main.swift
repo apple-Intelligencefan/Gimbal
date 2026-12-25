@@ -341,11 +341,13 @@ struct FakeSensor {
     let red = Glow(x: 206, y: 106, z: 9), green = Glow(x: 180, y: 358, z: 60), blue = Glow(x: 90, y: 36, z: 474)
     var room = Glow(x: 60, y: 55, z: 22), now = Glow(x: 60, y: 55, z: 22), queue: [(Double, Glow)] = []
     /// How much of the light comes back: closer is more, and against the screen it is nothing.
+    /// The part of the light in the room that gets in beside the thing.
+    var beside = 0.15
     mutating func feel(_ lamp: SensorWatcher.Lamp, _ thing: Tint?, _ near: Double, _ t: Double) -> Glow {
         var light = room
         if let thing = thing {
             let r = Tint.linear(thing.r) * near, g = Tint.linear(thing.g) * near, b = Tint.linear(thing.b) * near
-            light = room * 0.15
+            light = room * beside
             if lamp == .white || lamp == .red { light = light + red * r }
             if lamp == .white || lamp == .green { light = light + green * g }
             if lamp == .white || lamp == .blue { light = light + blue * b }
@@ -357,7 +359,7 @@ struct FakeSensor {
         return now
     }
 }
-func sensorScan(_ watcher: inout SensorWatcher, _ sensor: inout FakeSensor, _ t: inout Double, _ thing: Tint, near: Double = 1, for seconds: Double = 25) -> SensorWatcher.State {
+func sensorScan(_ watcher: inout SensorWatcher, _ sensor: inout FakeSensor, _ t: inout Double, _ thing: Tint, near: Double = 1, for seconds: Double = 25, untilFar: Bool = false) -> SensorWatcher.State {
     let start = t
     var state = watcher.state
     while t - start < seconds {
@@ -367,6 +369,7 @@ func sensorScan(_ watcher: inout SensorWatcher, _ sensor: inout FakeSensor, _ t:
         t += 0.05
         switch state {
         case .found, .learned, .failed: return state
+        case .tooFar where untilFar: return state
         default: break
         }
     }
@@ -404,7 +407,53 @@ for hex in ["C8281E", "F2B632", "2C8C6A", "3A62C9", "8E3FA8", "D98A5B", "222222"
 expect(offSensor < 2.5 && worstSensor < 6, "the sensor gives the right color in every light (\(String(format: "%.1f off, worst %.1f", offSensor, worstSensor)))")
 feel.again()
 expect(sensorScan(&feel, &fake, &at, Tint(hex: "F0F0F0")!, for: 8) == .takeAway, "the sensor waits until it is gone")
-expect(sensorScan(&feel, &fake, &at, copper, for: 8) == .takeAway, "another thing is not a new lamp")
+// Now and then a thing gives exactly the light of the empty room, and nothing can tell those two apart. So twelve rooms, and one may be that.
+var fooled = 0
+for _ in 0..<12 {
+    var swapped = SensorWatcher(paper: feel.paper), place = FakeSensor()
+    place.room = Glow(x: roll(5, 160), y: roll(5, 150), z: roll(3, 120))
+    _ = sensorRest(&swapped, &place, &at, 6)
+    _ = sensorScan(&swapped, &place, &at, Tint(hex: "F0F0F0")!)
+    swapped.again()
+    _ = sensorScan(&swapped, &place, &at, Tint(hex: "F0F0F0")!, for: 8)
+    if sensorScan(&swapped, &place, &at, copper, for: 8) != .takeAway { fooled += 1 }
+}
+expect(fooled <= 1, "another thing is not a new lamp (\(fooled) of 12)")
+// Too far away: half of the room gets in beside it, and little light comes back.
+let knownPaper = feel.paper
+var distant = SensorWatcher(paper: knownPaper), dim = FakeSensor()
+dim.beside = 0.7
+_ = sensorRest(&distant, &dim, &at, 6)
+expect(sensorScan(&distant, &dim, &at, copper, near: 0.15, untilFar: true) == .tooFar, "asks to come closer when the room gets in beside it")
+if case .found = sensorScan(&distant, &dim, &at, copper, near: 0.15) { expect(false, "gives no color while it stays too far away") } else { expect(true, "gives no color while it stays too far away") }
+dim.beside = 0.32
+if case .found(let one) = sensorScan(&distant, &dim, &at, copper) { expect(one.distance(copper) < 6 && !distant.doubtful, "the right color once it is closer") } else { expect(false, "the right color once it is closer") }
+// Closer at any moment, also right when the screen is dark: far and close may never be mixed.
+// Not in the very last second: the sensor tells everything 1.2 seconds late, so that scan was over already.
+var mixed = 0
+for i in 0..<24 {
+    distant = SensorWatcher(paper: knownPaper)
+    dim.beside = 0.36
+    _ = sensorRest(&distant, &dim, &at, 6)
+    if case .found = sensorScan(&distant, &dim, &at, copper, near: 0.5, for: 1.6 + Double(i) * 0.12) { continue }
+    dim.beside = 0.1
+    if case .found(let one) = sensorScan(&distant, &dim, &at, copper), one.distance(copper) > 9 { mixed += 1 }
+}
+expect(mixed == 0, "never mixes far and close when you move in the dark (\(mixed) of 24)")
+distant = SensorWatcher(paper: knownPaper)
+_ = sensorRest(&distant, &dim, &at, 6)
+dim.beside = 0.7
+_ = sensorScan(&distant, &dim, &at, copper, near: 0.15, untilFar: true)
+expect(sensorRest(&distant, &dim, &at, 9) == .waiting, "taken away after too far, it waits for the next one")
+distant.goOn()
+if case .found = sensorScan(&distant, &dim, &at, copper, near: 0.15) { expect(distant.doubtful, "measured anyway, it says that it is only about right") } else { expect(false, "measures anyway when you want that") }
+distant = SensorWatcher(paper: nil)
+_ = sensorRest(&distant, &dim, &at, 6)
+expect(sensorScan(&distant, &dim, &at, sheetWhite, near: 0.3, untilFar: true) == .tooFar, "never learns white paper from too far away")
+// What a real MacBook felt: the light of the empty room, and what was left of it in the dark.
+for (room, dark, close) in [(42.4, 13.8, true), (45.4, 13.4, true), (47.0, 13.0, true), (46.4, 13.8, true), (5.7, 0.3, true), (14.5, 11.4, false), (14.5, 11.2, false), (14.9, 8.8, false), (19.5, 13.2, false), (18.4, 9.6, false)] {
+    expect((dark / room <= SensorWatcher.most) == close, "a real scan with \(dark) of \(room) left is \(close ? "good" : "too far away")")
+}
 var wrongPaper = SensorWatcher(paper: nil)
 _ = sensorRest(&wrongPaper, &fake, &at, 6)
 expect(sensorScan(&wrongPaper, &fake, &at, Tint(hex: "C8281E")!) == .failed, "red paper is no white paper")

@@ -126,7 +126,7 @@ struct DockPage: View {
 
     var body: some View {
         let dock = $model.config.parts.dock
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(alignment: .leading, spacing: 4) {
                     ValueRow(title: "Size", value: dock.size, range: 32...84, show: points)
@@ -173,7 +173,7 @@ struct IslandPage: View {
 
     var body: some View {
         let island = $model.config.parts.island
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     ValueRow(title: "Width", value: island.width, range: 110...320, show: points)
@@ -204,7 +204,7 @@ struct WidgetsPage: View {
 
     var body: some View {
         let widgets = $model.config.parts.widgets
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     SwitchRow(title: "Lock", line: "Widgets stay where they are.", on: widgets.locked)
@@ -342,7 +342,7 @@ struct MenuBarPage: View {
 
     var body: some View {
         let bar = $model.config.parts.menuBar
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     ChoiceRow(title: "Shows", items: MenuStyle.allCases, name: { $0.title }, choice: bar.style)
@@ -361,7 +361,7 @@ struct WindowsPage: View {
 
     var body: some View {
         let windows = $model.config.parts.windows
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     ValueRow(title: "Space Between", value: windows.gap, range: 0...32, show: points)
@@ -455,7 +455,7 @@ struct ClipboardPage: View {
 
     var body: some View {
         let clips = $model.config.parts.clipboard
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     ShortcutRow(title: "Shortcut", line: "Opens everything you copied, above any app.", keys: clips.shortcut)
@@ -489,7 +489,7 @@ struct FilesPage: View {
 
     var body: some View {
         let files = $model.config.parts.files
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Plate {
                 VStack(spacing: 4) {
                     ShortcutRow(title: "Shortcut", line: "Opens the file browser from any app.", keys: files.shortcut)
@@ -510,7 +510,7 @@ struct CargoPage: View {
 
     var body: some View {
         let cargo = $model.config.parts.cargo
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             Button("Open Cargo") { model.openCargo() }.buttonStyle(SoftButton(color: model.hot, strong: true))
             Plate {
                 VStack(spacing: 4) {

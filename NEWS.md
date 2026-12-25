@@ -2,15 +2,14 @@
 
 New in this version:
 
+- **The Gimbal window on a Mac is much quicker.** The moving background made it slow. Tabs open faster, and scrolling no longer waits for the background.
+- **Color Scan says "Hold It Closer"** on a Mac with a color sensor. Too far away, the light in the room mixes in and the color is wrong. Now it asks first, and it measures again when you moved.
+- Nothing changed for Windows.
+
+Earlier today, in 1.4.2 and 1.4.1:
+
 - **A new license.** Gimbal stays free to use, but changing it or publishing copies is not allowed. [Read it here](https://github.com/apple-Intelligencefan/Gimbal/blob/main/LICENSE).
-
-New in 1.4.1, a few hours earlier:
-
-- **Color Scan measures in a new way.** The colors were far off. A Mac with a color sensor now measures the light itself, with the camera off. It learns white paper once.
-- **Without that sensor** the camera compares the color with white paper in the same picture.
-- **Color Scan is now on Windows too**, with your webcam and white paper.
-- Color Scan tells you which of the two your computer uses, and how to hold things for it.
-- On a Mac your brightness, Night Shift and True Tone are put back after a scan the way you had them.
+- **Color Scan measures in a new way:** with the color sensor of your Mac, or with the camera against white paper. It is on Windows too.
 
 | | |
 |---|---|

@@ -120,7 +120,6 @@ struct GlassSurface<S: InsettableShape>: View {
     let shape: S
     var light: UnitPoint = .topLeading
     var strong = false
-    var inside = false
 
     var body: some View {
         ZStack {
@@ -163,7 +162,7 @@ struct GlassSurface<S: InsettableShape>: View {
     }
 
     private var blur: some View {
-        BlurBack(material: theme.glass.kind == .clear ? .fullScreenUI : .hudWindow, inside: inside).clipShape(shape)
+        BlurBack(material: theme.glass.kind == .clear ? .fullScreenUI : .hudWindow).clipShape(shape)
     }
 
     private var rim: some View {
@@ -197,11 +196,10 @@ struct GlassBody<S: InsettableShape>: ViewModifier {
     let shape: S
     var strong: Bool
     var lift: CGFloat
-    var inside: Bool
 
     func body(content: Content) -> some View {
         content
-            .background(GlassSurface(shape: shape, light: light, strong: strong, inside: inside))
+            .background(GlassSurface(shape: shape, light: light, strong: strong))
             .background(GeometryReader { box in
                 Color.clear
                     .onAppear { size = box.size }
@@ -213,8 +211,10 @@ struct GlassBody<S: InsettableShape>: ViewModifier {
                 guard theme.glass.liveLight else { return }
                 switch phase {
                 case .active(let p):
-                    light = UnitPoint(
-                        x: min(1, max(0, p.x / max(1, size.width))), y: min(1, max(0, p.y / max(1, size.height))))
+                    // In sixteenths: you do not see the difference, and most moves draw nothing at all.
+                    func step(_ v: CGFloat) -> CGFloat { (min(1, max(0, v)) * 16).rounded() / 16 }
+                    let new = UnitPoint(x: step(p.x / max(1, size.width)), y: step(p.y / max(1, size.height)))
+                    if new != light { light = new }
                 case .ended:
                     withAnimation(theme.spring) { light = UnitPoint(x: 0.25, y: 0) }
                 }
@@ -222,9 +222,46 @@ struct GlassBody<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// A card inside one of Gimbal's own windows. It looks like glass, but behind it there are only soft dots, so there is nothing to blur.
+/// Flat colors and one gradient are drawn by the graphics chip. The real glass, for every card, made the window slow.
+struct CardBody<S: InsettableShape>: ViewModifier {
+    @ObservedObject private var theme = Theme.shared
+    @Environment(\.paint) private var paint
+    @Environment(\.colorScheme) private var scheme
+    let shape: S
+    var strong: Bool
+    var lift: CGFloat
+
+    private var back: Color {
+        let base: Double
+        switch theme.glass.kind {
+        case .clear: base = 0.56
+        case .frosted: base = 0.68
+        case .deep: base = 0.84
+        }
+        return (paint ?? Ink.back).opacity(min(0.94, base + (strong ? 0.1 : 0)))
+    }
+
+    func body(content: Content) -> some View {
+        let up = lift > 8
+        content.background {
+            ZStack {
+                if up { shape.fill(paint ?? Ink.back).shadow(color: .black.opacity(scheme == .dark ? 0.42 : 0.2), radius: lift, y: lift * 0.4) }
+                shape.fill(back)
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(scheme == .dark ? 0.13 : 0.45), location: 0), .init(color: .white.opacity(0.03), location: 0.35),
+                    .init(color: theme.hot.opacity(0.02), location: 0.5), .init(color: theme.hot.opacity(theme.glass.tint * 0.42), location: 1),
+                ], startPoint: .top, endPoint: .bottom).clipShape(shape)
+                if theme.glass.rim { shape.strokeBorder(Color.white.opacity(up ? 0.5 : strong ? 0.32 : 0.22), lineWidth: 1) }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 extension View {
-    func glass<S: InsettableShape>(_ shape: S, strong: Bool = false, lift: CGFloat = 0, inside: Bool = false) -> some View {
-        modifier(GlassBody(shape: shape, strong: strong, lift: lift, inside: inside))
+    @ViewBuilder func glass<S: InsettableShape>(_ shape: S, strong: Bool = false, lift: CGFloat = 0, inside: Bool = false) -> some View {
+        if inside { modifier(CardBody(shape: shape, strong: strong, lift: lift)) } else { modifier(GlassBody(shape: shape, strong: strong, lift: lift)) }
     }
 
     func glass(round: CGFloat, strong: Bool = false, lift: CGFloat = 0, inside: Bool = false) -> some View {

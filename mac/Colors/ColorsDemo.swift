@@ -18,6 +18,9 @@ enum ColorsDemo {
         model.gauge = .sensor
         model.moment = .waiting
         save("colors-sensor")
+        model.moment = .tooFar
+        save("colors-closer")
+        model.moment = .waiting
         model.learning = true
         save("colors-sensor-learn")
         model.learning = false
