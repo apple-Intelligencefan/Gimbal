@@ -1,21 +1,35 @@
-MIT License
+Gimbal License
 
-Copyright (c) 2026 apple-Intelligencefan
+Copyright (c) 2026 apple-Intelligencefan. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Gimbal is free to use. It is not open source.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+You may:
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+- download, install and use Gimbal for free, at home, at school and at work
+- read the source code, and build an unchanged copy of it for your own use
+- share the link to the official page: https://github.com/apple-Intelligencefan/Gimbal
+
+You may not, unless the copyright holder gave you written permission:
+
+- change Gimbal, or make something new out of it or out of parts of it
+- upload, share or publish copies of Gimbal, changed or unchanged
+- sell Gimbal, or ask money for it
+- use its code, name, icon, drawings or texts in something else
+- remove or change this license or the copyright notice
+
+Where the law or the terms of GitHub give you a right that cannot be taken
+away, such as viewing and forking a public repository on GitHub itself, you
+keep that right. It gives you no other rights to Gimbal.
+
+Anything that is not named here is not allowed without permission. Your right
+to use Gimbal ends when you break these rules.
+
+This license covers Gimbal from 25 December 2026 on. Copies that were published
+earlier with another license keep that license.
+
+GIMBAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. AS FAR AS THE LAW ALLOWS, THE COPYRIGHT
+HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM
+GIMBAL OR THE USE OF IT.

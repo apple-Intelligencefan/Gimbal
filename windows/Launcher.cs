@@ -622,7 +622,7 @@ namespace Gimbal {
             Action news = () => said.Text = Updater.State;
             Updater.News += news;
             said.Unloaded += (s, e) => Updater.News -= news;
-            var me = Look.Line(16, new Image { Source = BitmapFrame.Create(About.Icon()), Width = 64, Height = 64 }, Look.Column(3, Look.Text("Gimbal " + About.Version, 20, true), Look.Quiet("Free and open, with the MIT license.", 12.5)));
+            var me = Look.Line(16, new Image { Source = BitmapFrame.Create(About.Icon()), Width = 64, Height = 64 }, Look.Column(3, Look.Text("Gimbal " + About.Version, 20, true), Look.Quiet("Free to use. Please do not change it or publish copies.", 12.5)));
             return Page("About", "", Look.Plate(me),
                 Look.Section("Updates",
                     Look.SwitchRow("Update By Itself", "Gimbal gets a new version from GitHub and checks that it arrived whole.", c.AutoUpdate, v => Do(() => c.AutoUpdate = v)),

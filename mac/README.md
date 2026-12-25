@@ -12,10 +12,12 @@ Swift, without packages from others. Every part is its own process, so it only u
 
 ## Build
 
+The [license](../LICENSE) allows an unchanged copy for your own use.
+
 Needs a Mac with Apple's Command Line Tools.
 
 - `./build.sh` makes an installer in `dist/` for your own Mac
-- `./build.sh --public you/Gimbal` makes the one for GitHub, for Intel and Apple chips
+- `./build.sh --public owner/Gimbal` makes the one for GitHub, for Intel and Apple chips
 
 ## Good To Know
 

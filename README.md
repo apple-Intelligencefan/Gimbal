@@ -121,8 +121,10 @@ Use the Feedback page in Gimbal, or [open an issue](https://github.com/apple-Int
 
 ## Build It Yourself
 
+You may build an unchanged copy for your own use.
+
 ```text
-Mac:      cd mac && ./build.sh --public you/Gimbal       (needs Apple's Command Line Tools)
+Mac:      cd mac && ./build.sh                           (needs Apple's Command Line Tools)
 Windows:  cd windows && dotnet build -c Release          (needs the .NET SDK)
 ```
 
@@ -132,4 +134,6 @@ The Mac version is Swift, the Windows version is C#. Neither uses packages from 
 
 Own code, name, look, icon and texts, written together with [Claude](https://claude.com/claude-code). The idea of sliders on the edges of a trackpad was inspired by the apps of ZincWolf. Gimbal is not connected to them.
 
-[MIT license](LICENSE)
+## License
+
+Gimbal is free to use, at home, at school and at work. You may read the code, but you may not change Gimbal, publish copies of it, or use parts of it in something else. Want to show it to someone? Share the link to this page. The exact rules are in the [license](LICENSE).
